@@ -20,6 +20,8 @@ import { mSource, msg, type M } from "gt-i18n";
 
 import { sourceControlInstallHintText } from "./contractLabels.ts";
 
+export { offeredSourceControlDefinitions } from "@t3tools/source-control-definitions/registry";
+
 export {
   isMonochromeSourceControlIcon,
   UNKNOWN_SOURCE_CONTROL_CLIENT,

@@ -6,7 +6,7 @@ import { STATIC_KEYBINDING_COMMANDS, type KeybindingCommand } from "@t3tools/con
 import { languageSearchTerms } from "@t3tools/client-runtime/locales";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import {
-  sourceControlClients,
+  offeredSourceControlDefinitions,
   type SourceControlDefinition,
 } from "@t3tools/client-runtime/source-control-clients";
 import { DEFAULT_KEYBINDINGS } from "@t3tools/shared/keybindings";
@@ -253,10 +253,10 @@ function sourceControlHostSearchItems(
 }
 
 /** For settings that apply to every host. */
-const SOURCE_CONTROL_HOST_LABELS = sourceControlClients.definitions
+const SOURCE_CONTROL_HOST_LABELS = offeredSourceControlDefinitions
   .map((definition) => definition.label)
   .join(" ");
-const SOURCE_CONTROL_HOST_TERMS = sourceControlClients.definitions
+const SOURCE_CONTROL_HOST_TERMS = offeredSourceControlDefinitions
   .flatMap((definition) => [definition.label, ...(definition.searchKeywords ?? [])])
   .join(" ");
 
@@ -1578,7 +1578,7 @@ const SETTINGS_ROWS = [
     environmentOnly: true,
     scope: "project-defaults",
   },
-  ...sourceControlHostSearchItems(sourceControlClients.definitions),
+  ...sourceControlHostSearchItems(offeredSourceControlDefinitions),
   {
     id: "source-control-writing-style",
     title: msg("Commit and pull request writing"),

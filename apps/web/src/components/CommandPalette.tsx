@@ -31,7 +31,7 @@ import {
   type AddProjectRemoteSource,
   type AddProjectRemoteSourceReadiness,
 } from "@t3tools/client-runtime/operations/projects";
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import { offeredSourceControlDefinitions } from "@t3tools/client-runtime/source-control-clients";
 import { connectionStatusText } from "@t3tools/client-runtime/connection";
 import {
   canPreloadBrowsePath,
@@ -1912,7 +1912,7 @@ function OpenCommandPaletteDialog(props: {
       "repository",
       "repo",
       "git",
-      ...sourceControlClients.definitions.flatMap((definition) =>
+      ...offeredSourceControlDefinitions.flatMap((definition) =>
         definition.pickerLabel
           .toLowerCase()
           .split(/[^a-z0-9]+/u)
@@ -1973,7 +1973,7 @@ function OpenCommandPaletteDialog(props: {
       value: "action:pull-requests",
       searchTerms: [
         ...new Set(
-          sourceControlClients.definitions.flatMap((definition) => {
+          offeredSourceControlDefinitions.flatMap((definition) => {
             const shortLabel = definition.changeRequest.shortLabel.toLowerCase();
             return [
               definition.changeRequest.plural,

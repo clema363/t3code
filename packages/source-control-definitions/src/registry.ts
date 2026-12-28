@@ -51,3 +51,13 @@ export const builtInSourceControlDefinitions = makeSourceControlDefinitionRegist
     ],
   },
 );
+
+const OFFERED_KINDS: ReadonlySet<string> = new Set([
+  GitHub.definition.kind,
+  GitLab.definition.kind,
+]);
+
+/** The hosts this edition connects to. The others stay in the registry so their links still read. */
+export const offeredSourceControlDefinitions = builtInSourceControlDefinitions.definitions.filter(
+  ({ kind }) => OFFERED_KINDS.has(kind),
+);

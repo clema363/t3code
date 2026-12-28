@@ -4,6 +4,7 @@ import type {
   SourceControlDriverInstance,
 } from "@t3tools/source-control-core/server/driver";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
+import { offeredSourceControlDefinitions } from "@t3tools/source-control-definitions/registry";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -13,7 +14,6 @@ import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
 
 import * as ServerSourceControlHost from "./ServerSourceControlHost.ts";
-import { sourceControlDefinitions } from "./sourceControlDefinitions.ts";
 
 /** Every host's driver, built on first use. Everything that reads a host reads it here. */
 export class SourceControlDrivers extends Context.Service<
@@ -95,7 +95,7 @@ export const make = Effect.gen(function* () {
   );
 
   const drivers = new Map(
-    sourceControlDefinitions.definitions.flatMap(({ kind }) => {
+    offeredSourceControlDefinitions.flatMap(({ kind }) => {
       const load = driverLoaders[kind];
       return load === undefined ? [] : [[kind, { kind, load }] as const];
     }),

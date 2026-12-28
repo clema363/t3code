@@ -136,7 +136,10 @@ import {
   isSourceControlProviderOffered,
   type OfferedSourceControlProviders,
 } from "@t3tools/client-runtime/operations/projects";
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import {
+  offeredSourceControlDefinitions,
+  sourceControlClients,
+} from "@t3tools/client-runtime/source-control-clients";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { ChangeBreakdownGrid } from "./pullRequest/ChangeBreakdownGrid";
@@ -232,7 +235,7 @@ function requestVcsStatusRefresh(
 }
 const RUNNING_SOURCE_CONTROL_ACTIONS = ["runStackedAction", "pull", "publishRepository"] as const;
 
-const PUBLISH_PROVIDER_OPTIONS = sourceControlClients.definitions.map((definition) => ({
+const PUBLISH_PROVIDER_OPTIONS = offeredSourceControlDefinitions.map((definition) => ({
   value: definition.kind,
   label: definition.pickerLabel,
   description: definition.publishDescription,
