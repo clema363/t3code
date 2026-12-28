@@ -1,3 +1,4 @@
+import { composerIssueMatches } from "@t3tools/client-runtime/issue-presentation";
 import { projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
 import { msg, useGT, useMessages } from "gt-react";
 import {
@@ -39,6 +40,8 @@ import {
 import { searchProviderSkills } from "../../providerSkillSearch";
 import { useProjects, useVisibleThreadShells } from "~/state/entities";
 import { useEnvironmentIdentities, useEnvironmentMachines } from "~/state/environments";
+import { issueEnvironment } from "~/state/issues";
+import { useReadOnlyWorkspaceRole } from "~/state/workspaceRole";
 import { offersLinkedEnvironmentsAtom } from "~/state/peerLinks";
 import {
   pullRequestEnvironment,
@@ -68,6 +71,8 @@ const BTW_COMMAND_DESCRIPTION = msg("Same as /side");
 const FORK_COMMAND_DESCRIPTION = msg("Fork from the last response");
 const CLEAR_COMMAND_DESCRIPTION = msg("Start a fresh session; earlier messages stay visible");
 const WRAPPED_COMMAND_DESCRIPTION = msg("Open your T3 Code Wrapped 2026");
+const COMPOSER_ISSUE_LIST_LIMIT = 50;
+const COMPOSER_ISSUE_RESULT_LIMIT = 8;
 const EMPTY_PULL_REQUEST_LIST_TARGETS: ReadonlyArray<EnvironmentQueryTarget<PullRequestListInput>> =
   [];
 
@@ -78,7 +83,8 @@ export function useComposerMenuItems({
   linkedEnvironments,
   gitCwd,
   activeThreadId,
-  pullRequestProjectId,
+  issueProjectId,
+  pullRequestProjectId: projectIdForPullRequests,
   pullRequestRepository,
   threadPullRequests,
   sideChatAvailable,
@@ -101,6 +107,8 @@ export function useComposerMenuItems({
   readonly linkedEnvironments: ReadonlyMap<EnvironmentId, string>;
   readonly gitCwd: string | null;
   readonly activeThreadId: ThreadId | null;
+  /** Null where the server or the thread has no project issues. */
+  readonly issueProjectId: ProjectId | null;
   readonly pullRequestProjectId: ProjectId | null;
   readonly pullRequestRepository: string | null;
   readonly threadPullRequests: ReadonlyArray<ThreadPullRequestLink> | undefined;
@@ -126,6 +134,9 @@ export function useComposerMenuItems({
   const messages = useMessages();
   // Thread mentions rank by recency as of when the composer mounted.
   const [now] = useState(() => Date.now());
+  // A role that only reads code works on issues, so `#` offers it nothing else.
+  const readOnlyRole = useReadOnlyWorkspaceRole(environmentId);
+  const pullRequestProjectId = readOnlyRole ? null : projectIdForPullRequests;
   const composerTriggerKind = composerTrigger?.kind ?? null;
   const pathTriggerQuery =
     composerTrigger?.kind === "path" ? composerSearchQuery(composerTrigger) : "";
@@ -161,6 +172,24 @@ export function useComposerMenuItems({
       query: isPathTrigger ? pathTriggerQuery : null,
     },
     messages,
+  );
+
+  const debouncedReferenceQuery = useDebouncedValue(pullRequestTriggerQuery, 180);
+  const issueQuery = (query: string | null) =>
+    composerTriggerKind !== "pull-request" || issueProjectId === null || query === ""
+      ? null
+      : issueEnvironment.list({
+          environmentId,
+          input: {
+            state: query === null ? "open" : "all",
+            projectId: issueProjectId,
+            limit: COMPOSER_ISSUE_LIST_LIMIT,
+            ...(query === null ? {} : { query }),
+          },
+        });
+  const recentIssues = useEnvironmentQuery(issueQuery(null));
+  const foundIssues = useEnvironmentQuery(
+    issueQuery(pullRequestTriggerQuery === debouncedReferenceQuery ? pullRequestTriggerQuery : ""),
   );
 
   const pullRequestListTargets =
@@ -404,11 +433,21 @@ export function useComposerMenuItems({
           (skill.scope ? gt`${{ scope: skill.scope }} skill` : gt`Run provider skill`),
       }));
     }
-    if (
-      composerTrigger.kind === "pull-request" &&
-      pullRequestProjectId !== null &&
-      pullRequestRepository !== null
-    ) {
+    if (composerTrigger.kind !== "pull-request") return [];
+    const issueItems = composerIssueMatches({
+      recent: recentIssues.data?.entries ?? [],
+      found: foundIssues.data?.entries ?? [],
+      query: composerTrigger.query,
+      limit: COMPOSER_ISSUE_RESULT_LIMIT,
+    }).map((issue) => ({
+      id: `issue:${issue.url}`,
+      type: "issue" as const,
+      issue,
+      label: issue.displayKey,
+      description: `${issue.title} · ${issue.state.name}`,
+    }));
+    const pullRequestItems = ((): ComposerCommandItem[] => {
+      if (pullRequestProjectId === null || pullRequestRepository === null) return [];
       const exactPullRequest =
         exactPullRequestLookup.data?.number === pullRequestTriggerNumber
           ? [
@@ -472,8 +511,11 @@ export function useComposerMenuItems({
             ? pullRequest.title
             : `${pullRequest.repository} · ${pullRequest.title}`,
       }));
-    }
-    return [];
+    })();
+    // A bare number is how pull requests are named; anything else is more often an issue.
+    return /^\d+$/u.test(composerTrigger.query)
+      ? [...pullRequestItems, ...issueItems]
+      : [...issueItems, ...pullRequestItems];
   })();
   const { items, trigger: settledTrigger } = settleComposerSearch({
     trigger: composerTrigger,
@@ -484,6 +526,11 @@ export function useComposerMenuItems({
     (composerTriggerKind === "path" && workspaceEntries.isPending) ||
     ((composerTriggerKind === "skill" || composerTriggerKind === "slash-command") &&
       workspaceSkillsScanning) ||
+    (composerTriggerKind === "pull-request" &&
+      issueProjectId !== null &&
+      (recentIssues.isPending ||
+        foundIssues.isPending ||
+        pullRequestTriggerQuery !== debouncedReferenceQuery)) ||
     (composerTriggerKind === "pull-request" &&
       pullRequestProjectId !== null &&
       pullRequestRepository !== null &&
@@ -496,6 +543,15 @@ export function useComposerMenuItems({
       return gt`No skills found. Try / to browse provider commands.`;
     }
     if (composerTriggerKind === "pull-request") {
+      if (issueProjectId !== null) {
+        const failure =
+          recentIssues.error ??
+          recentIssues.data?.errors.find((error) => error.projectId === issueProjectId)?.message;
+        if (failure !== undefined) return failure;
+        return composerTrigger?.query
+          ? gt`Nothing matches ${{ query: composerTrigger.query }}.`
+          : gt`No open issues in this project.`;
+      }
       if (pullRequestProjectId === null || pullRequestRepository === null) {
         return gt`Pull requests are not available for this project.`;
       }

@@ -20,6 +20,7 @@ import {
   type IssueTrackerConnection,
   type IssueTrackerConnectionList,
 } from "@t3tools/contracts/issue";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import { clearProjectSettingsOverrides } from "@t3tools/shared/projectSettings";
 
 import { useUpdateEnvironmentSettings } from "../../hooks/useSettings";
@@ -38,9 +39,10 @@ import { Button, InlineButton } from "../ui/button";
 import { Collapsible, CollapsibleContent } from "../ui/collapsible";
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import { Textarea } from "../ui/textarea";
 import { Skeleton } from "../ui/skeleton";
 import { SecretInput } from "./SecretInput";
-import { SettingsRow, SettingsSection } from "./settingsLayout";
+import { SettingResetButton, SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 
 type TrackerIcon = ElementType<{ className?: string }>;
@@ -431,10 +433,93 @@ function ProjectBindings({
                 scope={scope}
               />
             ))}
+            {value.length > 0 ? (
+              <IssueTemplateRow environmentId={environmentId} projectId={project.id} />
+            ) : null}
           </Fragment>
         );
       })}
     </>
+  );
+}
+
+/** One project's own value of an issue setting; `null` goes back to the environment's. */
+function useProjectIssueSetting<Key extends "issueBoardColumns" | "issueTemplate">(
+  environmentId: EnvironmentId,
+  projectId: ProjectId,
+  key: Key,
+) {
+  const settings = useServerConfigs().get(environmentId)?.settings;
+  const update = useUpdateEnvironmentSettings(environmentId);
+  if (settings === undefined) return null;
+  const overrides = settings.projectSettingsOverrides[projectId];
+  return {
+    value: (overrides?.[key] ?? settings[key]) as ServerSettings[Key],
+    inherited: settings[key],
+    save: (next: ServerSettings[Key] | null) =>
+      update({
+        projectSettingsOverrides: {
+          [projectId]:
+            next === null
+              ? clearProjectSettingsOverrides(settings, projectId, [key])
+              : { ...overrides, [key]: next },
+        },
+      }),
+  };
+}
+
+/** The shape agents give this project's issues. */
+function IssueTemplateRow({
+  environmentId,
+  projectId,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId;
+}) {
+  const gt = useGT();
+  const [open, setOpen] = useState(false);
+  const template = useProjectIssueSetting(environmentId, projectId, "issueTemplate");
+  if (template === null) return null;
+  return (
+    <SettingsRow
+      title={gt`Issue template`}
+      description={gt`The sections agents follow when they write or refine this project's issues.`}
+      resetAction={
+        template.value === template.inherited ? null : (
+          <SettingResetButton
+            ariaLabel={gt`Reset the issue template to default`}
+            onClick={() => template.save(null)}
+          />
+        )
+      }
+      control={
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          aria-expanded={open}
+          onClick={() => setOpen((shown) => !shown)}
+        >
+          {open ? <T>Hide</T> : <T>Configure</T>}
+        </Button>
+      }
+    >
+      {open ? (
+        <div className="mt-3 max-w-2xl pb-3.5">
+          <Textarea
+            key={template.value}
+            aria-label={gt`Issue template`}
+            rows={16}
+            defaultValue={template.value}
+            onBlur={(event) => {
+              const next = event.target.value.trim();
+              if (next === template.value) return;
+              template.save(next === "" || next === template.inherited ? null : next);
+            }}
+          />
+        </div>
+      ) : null}
+    </SettingsRow>
   );
 }
 
@@ -510,11 +595,9 @@ function BoardColumnSelect({
 }) {
   const gt = useGT();
   const m = useMessages();
-  const settings = useServerConfigs().get(environmentId)?.settings;
-  const update = useUpdateEnvironmentSettings(environmentId);
-  if (settings === undefined) return null;
-  const overrides = settings.projectSettingsOverrides[projectId];
-  const chosen = overrides?.issueBoardColumns ?? settings.issueBoardColumns;
+  const columns = useProjectIssueSetting(environmentId, projectId, "issueBoardColumns");
+  if (columns === null) return null;
+  const chosen = columns.value;
   const value: IssueBoardColumn | "automatic" = chosen[state.name] ?? "automatic";
   const automatic = m(ISSUE_BOARD_COLUMN_LABELS[issueBoardColumn(state)]);
   const automaticLabel = gt`Automatic (${{ column: automatic }})`;
@@ -524,14 +607,7 @@ function BoardColumnSelect({
     const next = Object.fromEntries(
       column === "automatic" ? others : [...others, [state.name, column]],
     );
-    update({
-      projectSettingsOverrides: {
-        [projectId]:
-          Object.keys(next).length === 0
-            ? clearProjectSettingsOverrides(settings, projectId, ["issueBoardColumns"])
-            : { ...overrides, issueBoardColumns: next },
-      },
-    });
+    columns.save(Object.keys(next).length === 0 ? null : next);
   };
 
   return (

@@ -360,6 +360,40 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
     },
   ],
   [
+    "Read\nReading\nRead\nthe issue template",
+    {
+      detail: ({ status }: { status: string }) =>
+        msg`${select(
+          { status },
+          {
+            inProgress: "Reading the issue template",
+            completed: "Read the issue template",
+            failed: "Failed to read the issue template",
+            declined: "Declined to read the issue template",
+            stopped: "Stopped reading the issue template",
+            other: "Reading the issue template",
+          },
+        )}`,
+    },
+  ],
+  [
+    "Update\nUpdating\nUpdated\nan issue",
+    {
+      detail: ({ status }: { status: string }) =>
+        msg`${select(
+          { status },
+          {
+            inProgress: "Updating an issue",
+            completed: "Updated an issue",
+            failed: "Failed to update an issue",
+            declined: "Declined to update an issue",
+            stopped: "Stopped updating an issue",
+            other: "Updating an issue",
+          },
+        )}`,
+    },
+  ],
+  [
     "Comment on\nCommenting on\nCommented on\nan issue",
     {
       detail: ({ status }: { status: string }) =>

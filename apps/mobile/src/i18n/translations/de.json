@@ -3407,6 +3407,10 @@
   "fc262e20cab5e51e": [["count", "plural", { "one": ["Versucht, ", ["count"], " Issue zu lesen"], "other": ["Versucht, ", ["count"], " Issues zu lesen"] }]],
   "f9955d07abaf893a": [["count", "plural", { "one": [["count"], " Issue erstellt"], "other": [["count"], " Issues erstellt"] }]],
   "f375d8211721b817": [["count", "plural", { "one": ["Versucht, ", ["count"], " Issue zu erstellen"], "other": ["Versucht, ", ["count"], " Issues zu erstellen"] }]],
+  "0f43c80f21df921f": [["count", "plural", { "one": [["count"], " Issue-Vorlage gelesen"], "other": [["count"], " Issue-Vorlagen gelesen"] }]],
+  "c5c50aa06c065359": [["count", "plural", { "one": ["Versucht, ", ["count"], " Issue-Vorlage zu lesen"], "other": ["Versucht, ", ["count"], " Issue-Vorlagen zu lesen"] }]],
+  "54932d4c28fdc233": [["count", "plural", { "one": [["count"], " Issue geändert"], "other": [["count"], " Issues geändert"] }]],
+  "099af824337a6eed": [["count", "plural", { "one": ["Versucht, ", ["count"], " Issue zu ändern"], "other": ["Versucht, ", ["count"], " Issues zu ändern"] }]],
   "3f367090db4eda5f": [["count", "plural", { "one": [["count"], " Issue kommentiert"], "other": [["count"], " Issues kommentiert"] }]],
   "166b6715f3b3c17d": [["count", "plural", { "one": ["Versucht, ", ["count"], " Issue zu kommentieren"], "other": ["Versucht, ", ["count"], " Issues zu kommentieren"] }]],
   "fe624e918c303c7f": [["count", "plural", { "one": ["Status von ", ["count"], " Issue geändert"], "other": ["Status von ", ["count"], " Issues geändert"] }]],
@@ -4581,6 +4585,10 @@
   "4a5012f148aa9326": [["status", "select", { "completed": "Issues aufgelistet", "declined": "Auflisten von Issues abgelehnt", "failed": "Issues konnten nicht aufgelistet werden", "inProgress": "Issues werden aufgelistet", "other": "Issues werden aufgelistet", "stopped": "Auflisten von Issues abgebrochen" }]],
   "0a1ce7036b8ea149": [["status", "select", { "completed": "Issue gelesen", "declined": "Lesen eines Issues abgelehnt", "failed": "Issue konnte nicht gelesen werden", "inProgress": "Issue wird gelesen", "other": "Issue wird gelesen", "stopped": "Lesen eines Issues abgebrochen" }]],
   "9d414f1923a9d925": [["status", "select", { "completed": "Issue erstellt", "declined": "Erstellen eines Issues abgelehnt", "failed": "Issue konnte nicht erstellt werden", "inProgress": "Issue wird erstellt", "other": "Issue wird erstellt", "stopped": "Erstellen eines Issues abgebrochen" }]],
+  "91a23e1370dd3427": [
+    ["status", "select", { "completed": "Issue-Vorlage gelesen", "declined": "Lesen der Issue-Vorlage abgelehnt", "failed": "Issue-Vorlage konnte nicht gelesen werden", "inProgress": "Issue-Vorlage wird gelesen", "other": "Issue-Vorlage wird gelesen", "stopped": "Lesen der Issue-Vorlage gestoppt" }]
+  ],
+  "6b80280816818037": [["status", "select", { "completed": "Issue geändert", "declined": "Ändern eines Issues abgelehnt", "failed": "Issue konnte nicht geändert werden", "inProgress": "Issue wird geändert", "other": "Issue wird geändert", "stopped": "Ändern eines Issues gestoppt" }]],
   "6eb1047712a33b30": [["status", "select", { "completed": "Issue kommentiert", "declined": "Kommentieren eines Issues abgelehnt", "failed": "Issue konnte nicht kommentiert werden", "inProgress": "Issue wird kommentiert", "other": "Issue wird kommentiert", "stopped": "Kommentieren eines Issues abgebrochen" }]],
   "f9e46e77b34f2fff": [
     [
@@ -5615,6 +5623,8 @@
   "c0ccdf04ac123a4d": "Issues auflisten",
   "7ecbb6ac7c1ff728": "Ein Issue lesen",
   "751a7c7e9d81ed38": "Ein Issue erstellen",
+  "094b364a4d37c1c6": "Issue-Vorlage lesen",
+  "6c60b8bdb70a59df": "Ein Issue ändern",
   "73d61ab5913c6ed3": "Ein Issue kommentieren",
   "412acd7029956ab1": "Status eines Issues ändern",
   "565e362437d7ca22": "Ein Issue verknüpfen",

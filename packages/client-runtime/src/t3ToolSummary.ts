@@ -1005,6 +1005,52 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "read-issue-template": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Read ${{ count }} issue template`,
+                other: part`Read ${{ count }} issue templates`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to read ${{ count }} issue template`,
+                other: part`Tried to read ${{ count }} issue templates`,
+              },
+            )}`,
+          );
+      break;
+    }
+    case "update-issue": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Updated ${{ count }} issue`,
+                other: part`Updated ${{ count }} issues`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to update ${{ count }} issue`,
+                other: part`Tried to update ${{ count }} issues`,
+              },
+            )}`,
+          );
+      break;
+    }
     case "comment-issue": {
       const count = selected.length;
       label = done

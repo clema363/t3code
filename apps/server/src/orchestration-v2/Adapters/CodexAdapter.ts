@@ -177,6 +177,7 @@ import {
 } from "../../provider/CodexAudio.ts";
 import { buildCodexAdditionalContext } from "../../provider/CodexDeveloperInstructions.ts";
 import {
+  codexIssueWritePrompt,
   describeMcpElicitation,
   persistableCodexMcpTool,
   toMcpElicitationResponse,
@@ -7797,8 +7798,13 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             const described = describeMcpElicitation(payload);
             const tool = persistableCodexMcpTool(payload);
             const server = payload.serverName;
+            const issueWrite =
+              ownRequest === undefined && CODEX_T3_MCP_SERVERS.has(server)
+                ? codexIssueWritePrompt(payload)
+                : undefined;
             const projectApproval: CodexMcpToolApproval | undefined =
               ownRequest === undefined &&
+              issueWrite === undefined &&
               loadedConfig.get(payload.threadId)?.hasT3Mcp === true &&
               (server === CODEX_T3_MCP_SERVER || server === CODEX_T3_DIRECT_MCP_SERVER) &&
               tool !== undefined &&
@@ -7827,17 +7833,20 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               nativeItemId: nativeRequestId,
               nativeRequestId,
               requestKind: "mcp-elicitation",
-              prompt: payload.message,
+              prompt: issueWrite ?? payload.message,
               // T3 Code asking is the app itself, so there is no other app to name.
               ...(ownRequest === undefined
                 ? { appName: described.appName }
                 : { pushHooks: ownRequest.pushHooks }),
               options: described.options.flatMap((option) =>
-                option.decision !== "acceptAlways" || !CODEX_T3_MCP_SERVERS.has(server)
-                  ? [option]
-                  : projectApproval === undefined
-                    ? []
-                    : [{ ...option, label: "Always allow in this project", scope: "project" }],
+                // Approving one issue text says nothing about the next.
+                issueWrite !== undefined && option.decision === "acceptForSession"
+                  ? []
+                  : option.decision !== "acceptAlways" || !CODEX_T3_MCP_SERVERS.has(server)
+                    ? [option]
+                    : projectApproval === undefined
+                      ? []
+                      : [{ ...option, label: "Always allow in this project", scope: "project" }],
               ),
             });
             const decision = yield* Deferred.make<ProviderApprovalDecision, never>();

@@ -76,6 +76,8 @@ export type T3McpToolSummaryAction =
   | "list-issues"
   | "read-issue"
   | "create-issue"
+  | "read-issue-template"
+  | "update-issue"
   | "comment-issue"
   | "set-issue-state"
   | "link-issue"
@@ -184,7 +186,12 @@ const T3_MCP_TOOL_DEFINITIONS = {
   ),
   list_issues: tool(["List", "Listing", "Listed", "issues"], "list-issues"),
   read_issue: tool(["Read", "Reading", "Read", "an issue"], "read-issue"),
+  read_issue_template: tool(
+    ["Read", "Reading", "Read", "the issue template"],
+    "read-issue-template",
+  ),
   create_issue: tool(["File", "Filing", "Filed", "an issue"], "create-issue"),
+  update_issue: tool(["Update", "Updating", "Updated", "an issue"], "update-issue"),
   comment_on_issue: tool(
     ["Comment on", "Commenting on", "Commented on", "an issue"],
     "comment-issue",

@@ -1,4 +1,5 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { issueEventSentence, issueWriteAccess } from "@t3tools/client-runtime/issue-presentation";
 import { createIssueCommentPager } from "@t3tools/client-runtime/state/issues";
 import { workflowRunsAboutIssue } from "@t3tools/client-runtime/workflows";
@@ -36,6 +37,7 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ExternalLinkIcon,
+  MessagesSquareIcon,
   TagIcon,
   UserPlusIcon,
   UsersIcon,
@@ -52,6 +54,7 @@ import { issueEnvironment, refreshIssueLists } from "~/state/issues";
 import { useProjects } from "~/state/entities";
 import { useEnvironmentQuery } from "~/state/query";
 import { useDebouncedValue } from "~/state/queries";
+import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { useOpenLink } from "~/browser/useOpenLink";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { RelativeTime } from "~/components/RelativeTime";
@@ -481,6 +484,7 @@ export function IssueDetailPanel({
       ?.workspaceRoot ?? "";
 
   const loadComments = useAtomCommand(issueEnvironment.comments, { reportFailure: false });
+  const openNewThread = useNewThreadHandler();
   const update = useAtomCommand(issueEnvironment.update, { reportFailure: false });
   const setState = useAtomCommand(issueEnvironment.setState, { reportFailure: false });
   const openLink = useOpenLink(threadRef);
@@ -744,6 +748,20 @@ export function IssueDetailPanel({
             </InlineButton>
             <span className="flex-1" />
             {stateControl}
+            {canEdit ? (
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={() =>
+                  void openNewThread(scopeProjectRef(environmentId, reference.projectId), {
+                    prompt: gt`Help me refine ${{ issue: detail.displayKey }}. Read it and the code it touches, ask me what is unclear, then propose a complete description.`,
+                  })
+                }
+              >
+                <MessagesSquareIcon aria-hidden className="size-3.5" />
+                <T>Refine</T>
+              </Button>
+            ) : null}
             <IssueThreadLinks
               key={`${environmentId}:${detail.url}`}
               environmentId={environmentId}

@@ -1,4 +1,9 @@
-import type { IssueDetail, IssueEvent, ThreadIssueLink } from "@t3tools/contracts/issue";
+import type {
+  IssueDetail,
+  IssueEvent,
+  IssueListEntry,
+  ThreadIssueLink,
+} from "@t3tools/contracts/issue";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
@@ -11,6 +16,28 @@ export function issueKeyIncludesScope({ scope, displayKey }: IssueKeyFields) {
 
 export function issueDisplayKey(issue: IssueKeyFields) {
   return issueKeyIncludesScope(issue) ? issue.displayKey : `${issue.scope} ${issue.displayKey}`;
+}
+
+/**
+ * The issues a composer offers for `query`: the project's recent ones that hold it in their key or
+ * title, then what the tracker found itself, which also reads descriptions and older issues.
+ */
+export function composerIssueMatches(input: {
+  readonly recent: ReadonlyArray<IssueListEntry>;
+  readonly found: ReadonlyArray<IssueListEntry>;
+  readonly query: string;
+  readonly limit: number;
+}): ReadonlyArray<IssueListEntry> {
+  const query = input.query.trim().toLowerCase();
+  const keyRank = ({ key }: IssueListEntry) => {
+    const lower = key.toLowerCase();
+    return lower === query || lower.endsWith(`-${query}`) ? 0 : 1;
+  };
+  const recent = input.recent.filter(
+    ({ key, title }) => key.toLowerCase().includes(query) || title.toLowerCase().includes(query),
+  );
+  const byUrl = new Map([...recent, ...input.found].map((entry) => [entry.url, entry]));
+  return [...byUrl.values()].sort((a, b) => keyRank(a) - keyRank(b)).slice(0, input.limit);
 }
 
 /** iOS fits a choice on one line, so the repository shows only when the issues are from several. */

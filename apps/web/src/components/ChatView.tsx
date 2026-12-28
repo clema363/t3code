@@ -4659,6 +4659,11 @@ export default function ChatView(props: ChatViewProps) {
                                 getShortcutContext={getShortcutContextStable}
                                 terminalOpen={Boolean(terminalUiState.terminalOpen)}
                                 gitCwd={gitCwd}
+                                issueProjectId={
+                                  serverConfig?.environment.capabilities.issues === true
+                                    ? (activeProject?.id ?? null)
+                                    : null
+                                }
                                 pullRequestProjectId={
                                   supportsPullRequests ? (activeProject?.id ?? null) : null
                                 }

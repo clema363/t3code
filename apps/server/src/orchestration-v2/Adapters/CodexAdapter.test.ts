@@ -1189,6 +1189,9 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
                     _meta: {
                       codex_approval_kind: "mcp_tool_call",
                       tool_name: toolName,
+                      ...(toolName === "update_issue"
+                        ? { tool_params: { key: "SHOP-3", body: "Export as CSV" } }
+                        : {}),
                       persist: ["session", "always"],
                     },
                     requestedSchema: { type: "object", properties: {} },
@@ -1236,6 +1239,21 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
       const waitRequest = yield* otherTool.awaitRequest();
       yield* otherTool.respond({ requestId: waitRequest.id, decision: "cancel" });
       yield* otherTool.awaitTerminal();
+
+      // Each issue text is its own question: it is shown, and approving it is never remembered.
+      toolName = "update_issue";
+      const issueWrite = yield* second.thread.startTurn("Rewrite the issue.");
+      const issueRequest = yield* issueWrite.awaitRequest();
+      const issueItem = second.harness
+        .turnItems()
+        .findLast((entry) => entry.type === "approval_request");
+      assert.deepEqual(issueItem?.prompt, "Change SHOP-3\n\nExport as CSV");
+      assert.deepEqual(
+        issueItem?.options?.map(({ decision }) => decision),
+        ["cancel", "decline", "accept"],
+      );
+      yield* issueWrite.respond({ requestId: issueRequest.id, decision: "cancel" });
+      yield* issueWrite.awaitTerminal();
 
       yield* serverSettings.updateSettings({ revokeCodexMcpToolApprovals: [saved] });
       toolName = "delegate_task";

@@ -7,6 +7,7 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { PullRequestContextMetadata } from "@t3tools/contracts/composerContext";
 import type { EnvironmentMachineKind, ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { IssueListEntry } from "@t3tools/contracts/issue";
 import type { ProjectEntry } from "@t3tools/contracts/project";
 import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProviderSkill, ServerProviderSlashCommand } from "@t3tools/contracts/server";
@@ -41,6 +42,7 @@ import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ComposerBanner } from "./ComposerBanner";
+import { issueStatePresentation } from "../issue/issuePresentation";
 import { resolvePullRequestState } from "../pullRequest/pullRequestPresentation";
 
 export type ComposerCommandItem =
@@ -80,6 +82,13 @@ export type ComposerCommandItem =
       id: string;
       type: "pull-request";
       pullRequest: PullRequestContextMetadata;
+      label: string;
+      description: string;
+    }
+  | {
+      id: string;
+      type: "issue";
+      issue: Pick<IssueListEntry, "displayKey" | "url" | "state">;
       label: string;
       description: string;
     }
@@ -319,7 +328,7 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
                 ? props.triggerKind === "skill" || props.triggerKind === "slash-command"
                   ? gt`Searching workspace skills...`
                   : props.triggerKind === "pull-request"
-                    ? gt`Finding pull request...`
+                    ? gt`Finding issues and pull requests...`
                     : gt`Searching workspace files...`
                 : (props.emptyStateText ??
                   (props.triggerKind === "skill"
@@ -354,8 +363,12 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
     props.item.type === "skill" ? resolveProviderSkillSourceKind(props.item.skill) : null;
   const isSlashSkill =
     props.triggerKind === "slash-command" && props.item.type === "skill" ? props.item.skill : null;
-  const pullRequestPresentation =
-    props.item.type === "pull-request" ? resolvePullRequestState(props.item.pullRequest, m) : null;
+  const statePresentation =
+    props.item.type === "pull-request"
+      ? resolvePullRequestState(props.item.pullRequest, m)
+      : props.item.type === "issue"
+        ? issueStatePresentation(props.item.issue.state)
+        : null;
   const rowRef = useRef<HTMLDivElement>(null);
   const onHighlighted = useEffectEvent(props.onHighlighted);
   // The list can mount and highlight a far row in one commit, and only then measure and place it.
@@ -435,11 +448,11 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
           iconClassName="size-4"
         />
       ) : null}
-      {pullRequestPresentation ? (
-        <pullRequestPresentation.Icon
+      {statePresentation ? (
+        <statePresentation.Icon
           role="img"
-          aria-label={pullRequestPresentation.label}
-          className={cn("size-4 shrink-0", pullRequestPresentation.toneClassName)}
+          aria-label={statePresentation.label}
+          className={cn("size-4 shrink-0", statePresentation.toneClassName)}
         />
       ) : null}
       <span className="flex min-w-0 flex-1 items-center gap-2">
@@ -488,7 +501,7 @@ export function composerSuggestionOptionId(listId: string, itemId: string): stri
 
 const LISTBOX_LABEL_BY_TRIGGER: Record<ComposerTriggerKind, string> = {
   path: msg("Files and folders"),
-  "pull-request": msg("Pull requests"),
+  "pull-request": msg("Issues and pull requests"),
   "slash-command": msg("Commands"),
   skill: msg("Skills"),
 };

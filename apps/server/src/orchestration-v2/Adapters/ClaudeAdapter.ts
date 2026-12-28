@@ -68,6 +68,7 @@ import {
   mcpElicitationOffersSessionApproval,
   toMcpElicitationResponse,
 } from "../../provider/CodexMcpElicitation.ts";
+import { issueWriteApprovalPrompt } from "../../mcp/issueWriteApproval.ts";
 import {
   type CanUseTool,
   type ElicitationRequest,
@@ -3392,7 +3393,8 @@ const readClaudeAppendSystemPromptFile = Effect.fnUntraced(function* (input: {
     );
 });
 
-export const CLAUDE_T3_MCP_TOOL_WILDCARD = "mcp__t3-code__*";
+const CLAUDE_T3_MCP_TOOL_PREFIX = "mcp__t3-code__";
+export const CLAUDE_T3_MCP_TOOL_WILDCARD = `${CLAUDE_T3_MCP_TOOL_PREFIX}*`;
 
 // Keep in sync with OrchestratorToolkit Tool.Readonly annotations; ClaudeAdapter.test.ts checks this.
 export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
@@ -3418,6 +3420,7 @@ export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
   "mcp__t3-code__t3_submit_output",
   "mcp__t3-code__list_issues",
   "mcp__t3-code__read_issue",
+  "mcp__t3-code__read_issue_template",
   "mcp__t3-code__list_thread_issues",
 ];
 
@@ -16473,7 +16476,11 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           const requestKind = providerRequestKindFromClaudeTool(toolName);
           // The user approves the command itself; Claude's title and description only summarize it.
           const command = inputRecordValue(nativeToolInput, "command");
+          const issueWrite = toolName.startsWith(CLAUDE_T3_MCP_TOOL_PREFIX)
+            ? issueWriteApprovalPrompt(toolName.slice(CLAUDE_T3_MCP_TOOL_PREFIX.length), toolInput)
+            : undefined;
           const prompt =
+            issueWrite ??
             (typeof command === "string" && command.trim() !== "" ? command : undefined) ??
             callbackOptions.title ??
             callbackOptions.description ??
@@ -16487,11 +16494,15 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             nativeRequestId,
             requestKind,
             prompt,
-            presentation: claudeApprovalPresentation({
-              permissionMode: context.queryPolicy.permissionMode,
-              prompt,
-              callbackOptions,
-            }),
+            presentation: {
+              ...claudeApprovalPresentation({
+                permissionMode: context.queryPolicy.permissionMode,
+                prompt,
+                callbackOptions,
+              }),
+              // Approving one text says nothing about the next.
+              ...(issueWrite === undefined ? {} : { options: CLAUDE_NO_STANDING_GRANT_OPTIONS }),
+            },
           });
           const decision = yield* Deferred.make<ClaudeApprovalResponse, never>();
           yield* Ref.update(pendingRuntimeRequests, (current) => {

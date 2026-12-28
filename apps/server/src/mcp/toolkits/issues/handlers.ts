@@ -9,10 +9,13 @@ import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestratio
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import { DEFAULT_ISSUE_TEMPLATE } from "@t3tools/contracts/settings";
+import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 
 import * as IssueService from "../../../issue/IssueService.ts";
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
 import * as ThreadIssueService from "../../../orchestration-v2/ThreadIssueService.ts";
+import * as ServerSettings from "../../../serverSettings.ts";
 import { endedNote } from "../../../sourceControl/mergedListPage.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -27,6 +30,13 @@ import {
   IssueThreadRequiredError,
   type ListThreadIssuesResult,
 } from "./tools.ts";
+
+const HOW_TO_WRITE = `Write in the user's language.
+1. Read the issue, if there is one, and the code it touches.
+2. Ask what neither answers, at most three questions at a time. Do not guess a business rule.
+3. Show the complete draft in chat, following the template. Undecided points go under its open questions.
+4. Revise it until the user approves it. Only then send that text with create_issue or update_issue.
+Say plainly when open questions or missing acceptance criteria mean the issue is not ready for development.`;
 
 /** A resolved reference, with the host the link stores and whether it may be written. */
 interface ResolvedTarget extends IssueRef {
@@ -60,6 +70,7 @@ const make = Effect.gen(function* () {
   const engine = yield* Orchestrator.OrchestratorV2;
   const issues = yield* IssueService.IssueService;
   const threadIssues = yield* ThreadIssueService.ThreadIssueService;
+  const serverSettings = yield* ServerSettings.ServerSettingsService;
 
   /** The caller's own thread, read when a tool defaults to it. */
   const callerThread = Effect.fn("IssuesToolkit.callerThread")(function* () {
@@ -258,6 +269,17 @@ const make = Effect.gen(function* () {
         };
       }),
     ),
+    read_issue_template: McpToolAccess.reads((input) =>
+      Effect.gen(function* () {
+        const { projectId } = yield* requireProjectScope(input.projectId);
+        const template = yield* serverSettings.getSettings.pipe(
+          Effect.map((settings) => resolveProjectSettings(settings, projectId).settings),
+          Effect.map(({ issueTemplate }) => issueTemplate),
+          Effect.orElseSucceed(() => DEFAULT_ISSUE_TEMPLATE),
+        );
+        return { template, howToWrite: HOW_TO_WRITE };
+      }),
+    ),
     create_issue: McpToolAccess.writesWithCapability((input) =>
       Effect.gen(function* () {
         const scope = yield* requireProjectScope(input.projectId, { scope: input.scope });
@@ -274,6 +296,13 @@ const make = Effect.gen(function* () {
           url: created.url,
           displayKey: created.displayKey,
         };
+      }),
+    ),
+    update_issue: McpToolAccess.writesWithCapability((input) =>
+      Effect.gen(function* () {
+        const target = yield* resolveTarget(input);
+        yield* issues.update({ ...refOf(target), title: input.title, body: input.body });
+        return identityOf(target);
       }),
     ),
     comment_on_issue: McpToolAccess.writesWithCapability((input) =>

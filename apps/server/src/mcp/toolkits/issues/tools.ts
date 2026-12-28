@@ -207,6 +207,11 @@ export const CreateIssueResult = Schema.Struct({
 });
 export type CreateIssueResult = typeof CreateIssueResult.Type;
 
+export const ReadIssueTemplateResult = Schema.Struct({
+  template: Schema.String,
+  howToWrite: Schema.String,
+});
+
 export const IssueWriteResult = Schema.Struct({ ...IssueIdentityAfterWrite });
 
 export const ThreadIssueEntry = Schema.Struct({
@@ -279,6 +284,24 @@ const ReadIssueTool = Tool.make("read_issue", {
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, true);
 
+const ReadIssueTemplateTool = Tool.make("read_issue_template", {
+  description:
+    "Read how this project's issues are written: its template and steps. Call it before you draft, refine or rewrite an issue's description.",
+  parameters: Schema.Struct({
+    projectId: Schema.optional(
+      ProjectId.annotate({ description: "Defaults to this thread's project." }),
+    ),
+  }),
+  success: ReadIssueTemplateResult,
+  failure: IssueToolError,
+  dependencies,
+})
+  .annotate(Tool.Title, "Read issue template")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false);
+
 const CreateIssueTool = Tool.make("create_issue", {
   description: "File an issue in a project's tracker.",
   parameters: Schema.Struct({
@@ -303,6 +326,24 @@ const CreateIssueTool = Tool.make("create_issue", {
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, false)
+  .annotate(Tool.OpenWorld, true);
+
+const UpdateIssueTool = Tool.make("update_issue", {
+  description:
+    "Change an issue's title or description. body replaces the whole description, so read_issue first and keep what still holds.",
+  parameters: Schema.Struct({
+    ...IssueTargetInput.fields,
+    title: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(1024))),
+    body: Schema.optional(Schema.String.check(Schema.isMaxLength(65_536))),
+  }),
+  success: IssueWriteResult,
+  failure: IssueToolError,
+  dependencies,
+})
+  .annotate(Tool.Title, "Update issue")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, true);
 
 const CommentOnIssueTool = Tool.make("comment_on_issue", {
@@ -389,7 +430,9 @@ const ListThreadIssuesTool = Tool.make("list_thread_issues", {
 export const IssuesToolkit = Toolkit.make(
   ListIssuesTool,
   ReadIssueTool,
+  ReadIssueTemplateTool,
   CreateIssueTool,
+  UpdateIssueTool,
   CommentOnIssueTool,
   SetIssueStateTool,
   LinkIssueTool,

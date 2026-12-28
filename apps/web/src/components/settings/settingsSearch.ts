@@ -1550,7 +1550,7 @@ const SETTINGS_ROWS = [
     scope: "environment-defaults",
     searchTerms: [
       msg(
-        "jira issues tracker api key personal access token connect bind project status board column kanban review workflow",
+        "jira issues tracker api key personal access token connect bind project status board column kanban review workflow template refine",
       ),
     ],
   },

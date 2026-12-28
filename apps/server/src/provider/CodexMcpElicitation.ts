@@ -3,6 +3,7 @@ import type {
   ProviderApprovalOption,
 } from "@t3tools/contracts/providerPolicy";
 import * as Schema from "effect/Schema";
+import { issueWriteApprovalPrompt } from "../mcp/issueWriteApproval.ts";
 import type * as EffectCodexSchema from "effect-codex-app-server/schema";
 
 const NullableMcpElicitationString = Schema.NullOr(Schema.String);
@@ -201,6 +202,23 @@ export function persistableCodexMcpTool(
     return undefined;
   }
   return metadata.tool_name;
+}
+
+const CodexMcpToolCallMetadata = Schema.Struct({
+  codex_approval_kind: Schema.Literal("mcp_tool_call"),
+  tool_name: Schema.String,
+  tool_params: Schema.optionalKey(Schema.Unknown),
+});
+const isCodexMcpToolCallMetadata = Schema.is(CodexMcpToolCallMetadata);
+
+/** The issue text one of T3's own tools is about to send, or undefined for any other request. */
+export function codexIssueWritePrompt(
+  payload: EffectCodexSchema.McpServerElicitationRequestParams,
+): string | undefined {
+  const metadata = payload._meta;
+  return isCodexMcpToolCallMetadata(metadata)
+    ? issueWriteApprovalPrompt(metadata.tool_name, metadata.tool_params)
+    : undefined;
 }
 
 // The Claude SDK drops the server's `_meta.persist`, so the schema is the only session signal it passes on.

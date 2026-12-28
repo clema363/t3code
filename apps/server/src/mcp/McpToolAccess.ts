@@ -482,6 +482,7 @@ const THREAD_ONLY = new Set<unknown>([
  */
 const READ_ONLY_ROLE_TOOLS: ReadonlySet<string> = new Set([
   "create_issue",
+  "update_issue",
   "comment_on_issue",
   "set_issue_state",
   "link_issue",
