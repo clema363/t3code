@@ -37,6 +37,7 @@ import {
   type IssueSetStateInput,
   type IssueSummariesInput,
   type IssueSummary,
+  type IssueStateList,
   type IssueTemplateList,
   type IssueTrackerSummary,
   type IssueTrackerProjectBinding,
@@ -238,6 +239,7 @@ export class IssueService extends Context.Service<
     readonly candidates: (
       input: IssueCandidatesInput,
     ) => Effect.Effect<IssueCandidates, IssueError>;
+    readonly states: (input: IssueScopeRef) => Effect.Effect<IssueStateList, IssueError>;
     readonly create: (input: IssueCreateInput) => Effect.Effect<IssueCreateResult, IssueError>;
     readonly comment: (input: IssueCommentInput) => Effect.Effect<void, IssueError>;
     readonly update: (input: IssueUpdateInput) => Effect.Effect<void, IssueError>;
@@ -811,6 +813,24 @@ const make = Effect.gen(function* () {
       ),
     );
 
+  const states: IssueService["Service"]["states"] = (input) =>
+    requireProject(input).pipe(
+      Effect.flatMap((project) =>
+        project.api.listStates === undefined
+          ? Effect.fail(unsupported("states", "listing its workflow states"))
+          : project.api
+              .listStates({
+                cwd: project.project.workspaceRoot,
+                host: project.host,
+                scope: project.scope,
+              })
+              .pipe(
+                Effect.map((states) => ({ states })),
+                Effect.mapError(toIssueError("states")),
+              ),
+      ),
+    );
+
   const create: IssueService["Service"]["create"] = (input) =>
     requireWritable(input, "create").pipe(
       Effect.flatMap((project) =>
@@ -1140,6 +1160,7 @@ const make = Effect.gen(function* () {
     comments: traced("comments", comments),
     templates: traced("templates", templates),
     candidates: interactive(traced("candidates", candidates)),
+    states: interactive(traced("states", states)),
     create: interactive(traced("create", create)),
     comment: interactive(traced("comment", comment)),
     update: interactive(traced("update", update)),

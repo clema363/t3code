@@ -63,6 +63,21 @@ export const IssueState = Schema.Struct({
 });
 export type IssueState = typeof IssueState.Type;
 
+/** Every state a scope's workflows use, in workflow order. */
+export const IssueStateList = Schema.Struct({ states: Schema.Array(IssueState) });
+export type IssueStateList = typeof IssueStateList.Type;
+
+/** The issue board's columns, left to right. */
+export const IssueBoardColumn = Schema.Literals([
+  "backlog",
+  "todo",
+  "in-progress",
+  "review",
+  "done",
+  "canceled",
+]);
+export type IssueBoardColumn = typeof IssueBoardColumn.Type;
+
 /** What a listing asks for: either category, or both. */
 export const IssueListState = Schema.Literals(["all", "open", "closed"]);
 export type IssueListState = typeof IssueListState.Type;

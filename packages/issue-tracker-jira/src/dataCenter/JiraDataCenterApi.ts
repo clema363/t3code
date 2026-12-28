@@ -19,7 +19,7 @@ import {
 import * as IssueTrackerHost from "@t3tools/source-control-core/server/IssueTrackerHost";
 
 import type { AdfNode } from "../server/adf.ts";
-import { JiraApi, type JiraIssue, type JiraUser } from "../server/JiraApi.ts";
+import { JiraApi, StatusesByIssueType, type JiraIssue, type JiraUser } from "../server/JiraApi.ts";
 import { adfToWiki, editableWikiToAdf, wikiToAdf } from "./wikiMarkup.ts";
 
 export const KIND = IssueTrackerKind.make("jira-data-center");
@@ -462,6 +462,12 @@ export const make = Effect.gen(function* () {
       ),
     );
 
+  const statuses: JiraApi["Service"]["statuses"] = (project) =>
+    send("statuses", StatusesByIssueType, {
+      method: "GET",
+      path: `/rest/api/2/project/${encodeURIComponent(project)}/statuses`,
+    }).pipe(Effect.map((types) => types.flatMap((type) => type.statuses)));
+
   const createIssue: JiraApi["Service"]["createIssue"] = (fields) =>
     send("createIssue", Schema.Struct({ key: Schema.String }), {
       method: "POST",
@@ -540,6 +546,7 @@ export const make = Effect.gen(function* () {
     getComments,
     permissions,
     issueTypes,
+    statuses,
     createIssue,
     updateIssue,
     transition,

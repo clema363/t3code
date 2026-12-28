@@ -12,16 +12,25 @@ import {
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { T, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon, ExternalLinkIcon, PlusIcon, XIcon } from "lucide-react";
-import { useState, type ElementType } from "react";
+import { Fragment, useState, type ElementType } from "react";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { IssueTrackerConnection, IssueTrackerConnectionList } from "@t3tools/contracts/issue";
+import {
+  IssueBoardColumn,
+  type IssueState,
+  type IssueTrackerConnection,
+  type IssueTrackerConnectionList,
+} from "@t3tools/contracts/issue";
+import { clearProjectSettingsOverrides } from "@t3tools/shared/projectSettings";
 
+import { useUpdateEnvironmentSettings } from "../../hooks/useSettings";
+import { issueEnvironment } from "../../state/issues";
 import { useEnvironmentQuery } from "../../state/query";
 import { issueTrackerEnvironment } from "../../state/issueTrackers";
 import { useProjects, useServerConfigs } from "../../state/entities";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { JiraIcon, LinearIcon } from "../Icons";
 import { cn } from "~/lib/utils";
+import { ISSUE_BOARD_COLUMN_LABELS, issueBoardColumn } from "../issue/issueBoard.logic";
 
 import { Badge } from "../ui/badge";
 import { CheckboxMark } from "../ui/checkbox";
@@ -368,53 +377,193 @@ function ProjectBindings({
         const value = bound(project.id);
         const options = issueTrackerScopeOptions(tracker, value);
         return (
-          <SettingsRow
-            key={project.id}
-            title={project.title}
-            control={
-              <Select
-                multiple
-                value={[...value]}
-                disabled={busy}
-                onValueChange={(next) => void change(project.id, next)}
-              >
-                <SelectTrigger
-                  aria-label={gt`${{ tracker: tracker.displayName }} ${{ scope: tracker.scopeNoun }} for ${{ project: project.title }}`}
-                  className="w-full @min-[32rem]/settings-row:w-56"
-                  size="sm"
+          <Fragment key={project.id}>
+            <SettingsRow
+              title={project.title}
+              control={
+                <Select
+                  multiple
+                  value={[...value]}
+                  disabled={busy}
+                  onValueChange={(next) => void change(project.id, next)}
                 >
-                  <SelectValue>
-                    {value.length === 0
-                      ? gt`Not bound`
-                      : value
-                          .map(
-                            (key) => tracker.scopes.find((scope) => scope.key === key)?.name ?? key,
-                          )
-                          .join(", ")}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectPopup>
-                  {options.map((scope) => (
-                    <SelectItem
-                      key={scope.key}
-                      value={scope.key}
-                      disabled={!scope.addable}
-                      // The checkbox marks each pick; Base UI's shading of selected rows reads as a cursor.
-                      data-selected={undefined}
-                    >
-                      <span className="flex items-center gap-2">
-                        <CheckboxMark checked={value.includes(scope.key)} />
-                        {scope.name} ({scope.key})
-                      </span>
-                    </SelectItem>
-                  ))}
-                </SelectPopup>
-              </Select>
-            }
-          />
+                  <SelectTrigger
+                    aria-label={gt`${{ tracker: tracker.displayName }} ${{ scope: tracker.scopeNoun }} for ${{ project: project.title }}`}
+                    className="w-full @min-[32rem]/settings-row:w-56"
+                    size="sm"
+                  >
+                    <SelectValue>
+                      {value.length === 0
+                        ? gt`Not bound`
+                        : value
+                            .map(
+                              (key) =>
+                                tracker.scopes.find((scope) => scope.key === key)?.name ?? key,
+                            )
+                            .join(", ")}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectPopup>
+                    {options.map((scope) => (
+                      <SelectItem
+                        key={scope.key}
+                        value={scope.key}
+                        disabled={!scope.addable}
+                        // The checkbox marks each pick; Base UI's shading of selected rows reads as a cursor.
+                        data-selected={undefined}
+                      >
+                        <span className="flex items-center gap-2">
+                          <CheckboxMark checked={value.includes(scope.key)} />
+                          {scope.name} ({scope.key})
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectPopup>
+                </Select>
+              }
+            />
+            {boundIssueTrackerScopes(tracker, bindings[project.id]).map((scope) => (
+              <BoardColumnsRow
+                key={scope}
+                environmentId={environmentId}
+                projectId={project.id}
+                tracker={tracker}
+                scope={scope}
+              />
+            ))}
+          </Fragment>
         );
       })}
     </>
+  );
+}
+
+/** Where each status of one bound scope stands on the issue board, for this project alone. */
+function BoardColumnsRow({
+  environmentId,
+  projectId,
+  tracker,
+  scope,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId;
+  readonly tracker: IssueTrackerConnection;
+  readonly scope: string;
+}) {
+  const gt = useGT();
+  const [open, setOpen] = useState(false);
+  const query = useEnvironmentQuery(
+    open
+      ? issueEnvironment.states({
+          environmentId,
+          input: { projectId, tracker: tracker.tracker, host: tracker.host, scope },
+        })
+      : null,
+  );
+  return (
+    <SettingsRow
+      title={gt`Board columns for ${{ scope }}`}
+      description={gt`Choose the board column of each ${{ tracker: tracker.displayName }} status. Which moves are allowed comes from the project's workflow in ${{ tracker: tracker.displayName }}.`}
+      control={
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          aria-expanded={open}
+          onClick={() => setOpen((shown) => !shown)}
+        >
+          {open ? <T>Hide</T> : <T>Configure</T>}
+        </Button>
+      }
+    >
+      {!open ? null : query.data !== null ? (
+        query.data.states.map((state) => (
+          <BoardColumnSelect
+            key={state.name}
+            environmentId={environmentId}
+            projectId={projectId}
+            state={state}
+          />
+        ))
+      ) : query.error !== null ? (
+        <div className="flex items-center justify-between gap-3 pb-2 text-xs text-destructive">
+          <span role="alert">{query.error}</span>
+          <Button type="button" size="xs" variant="outline" onClick={query.refresh}>
+            <T>Retry</T>
+          </Button>
+        </div>
+      ) : (
+        <Skeleton className="mb-2 h-8 w-full" />
+      )}
+    </SettingsRow>
+  );
+}
+
+function BoardColumnSelect({
+  environmentId,
+  projectId,
+  state,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId;
+  readonly state: IssueState;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const settings = useServerConfigs().get(environmentId)?.settings;
+  const update = useUpdateEnvironmentSettings(environmentId);
+  if (settings === undefined) return null;
+  const overrides = settings.projectSettingsOverrides[projectId];
+  const chosen = overrides?.issueBoardColumns ?? settings.issueBoardColumns;
+  const value: IssueBoardColumn | "automatic" = chosen[state.name] ?? "automatic";
+  const automatic = m(ISSUE_BOARD_COLUMN_LABELS[issueBoardColumn(state)]);
+  const automaticLabel = gt`Automatic (${{ column: automatic }})`;
+
+  const choose = (column: IssueBoardColumn | "automatic") => {
+    const others = Object.entries(chosen).filter(([name]) => name !== state.name);
+    const next = Object.fromEntries(
+      column === "automatic" ? others : [...others, [state.name, column]],
+    );
+    update({
+      projectSettingsOverrides: {
+        [projectId]:
+          Object.keys(next).length === 0
+            ? clearProjectSettingsOverrides(settings, projectId, ["issueBoardColumns"])
+            : { ...overrides, issueBoardColumns: next },
+      },
+    });
+  };
+
+  return (
+    <SettingsRow
+      title={state.name}
+      control={
+        <Select
+          value={value}
+          onValueChange={(next) => {
+            if (next !== null) choose(next);
+          }}
+        >
+          <SelectTrigger
+            size="sm"
+            className="w-full @min-[32rem]/settings-row:w-56"
+            aria-label={gt`Board column for ${{ status: state.name }}`}
+          >
+            <SelectValue>
+              {value === "automatic" ? automaticLabel : m(ISSUE_BOARD_COLUMN_LABELS[value])}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectPopup>
+            <SelectItem value="automatic">{automaticLabel}</SelectItem>
+            {IssueBoardColumn.literals.map((column) => (
+              <SelectItem key={column} value={column}>
+                {m(ISSUE_BOARD_COLUMN_LABELS[column])}
+              </SelectItem>
+            ))}
+          </SelectPopup>
+        </Select>
+      }
+    />
   );
 }
 

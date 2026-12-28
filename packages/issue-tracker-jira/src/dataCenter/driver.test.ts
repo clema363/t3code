@@ -164,6 +164,24 @@ describe("Jira Data Center", () => {
     }),
   );
 
+  it.effect("lists each status of the project's workflows once, in board order", () =>
+    Effect.gen(function* () {
+      const REVIEW = { name: "En relecture", statusCategory: { key: "indeterminate" } };
+      const server = fakeServer({
+        "GET /jira/rest/api/2/project/SHOP/statuses": () => [
+          { name: "Story", statuses: [DONE, TODO] },
+          { name: "Bug", statuses: [TODO, REVIEW, DONE] },
+        ],
+      });
+      const api = yield* server.tracker;
+      expect(yield* api.listStates!(TARGET)).toEqual([
+        { category: "open", name: "To Do" },
+        { category: "open", name: "En relecture" },
+        { category: "closed", name: "Done" },
+      ]);
+    }),
+  );
+
   it.effect("leaves a description it could not write back untouched", () =>
     Effect.gen(function* () {
       const server = fakeServer({

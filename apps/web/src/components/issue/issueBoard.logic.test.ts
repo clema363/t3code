@@ -16,7 +16,9 @@ describe("issue board", () => {
     [open("To Do"), "todo"],
     [open("À faire"), "todo"],
     [open("En cours"), "in-progress"],
-    [open("In Review"), "in-progress"],
+    [open("In Review"), "review"],
+    [open("À tester"), "review"],
+    [open("Blocked"), "in-progress"],
     [closed("Terminé(e)"), "done"],
     [closed("Annulé"), "canceled"],
     [closed("Won’t do"), "canceled"],
@@ -24,6 +26,14 @@ describe("issue board", () => {
     [closed("Closed", "completed"), "done"],
   ] as const)("puts %o in %s", (state, column) => {
     expect(issueBoardColumn(state)).toBe(column);
+  });
+
+  it("follows the columns chosen for the project over the state's name", () => {
+    const chosen = { "Ready to Ship": "review", Blocked: "todo" } as const;
+    expect(issueBoardColumn(open("Blocked"), chosen)).toBe("todo");
+    const states = [open("In Progress"), closed("Ready to Ship"), closed("Done")];
+    expect(issueBoardTargetState(states, "review", chosen)?.name).toBe("Ready to Ship");
+    expect(issueBoardTargetState(states, "done", chosen)?.name).toBe("Done");
   });
 
   it("offers no state for a column the workflow cannot reach", () => {

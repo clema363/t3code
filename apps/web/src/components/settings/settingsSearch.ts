@@ -1548,7 +1548,11 @@ const SETTINGS_ROWS = [
     title: msg("Issue trackers"),
     to: "/settings/source-control",
     scope: "environment-defaults",
-    searchTerms: [msg("linear jira issues tracker team api key connect bind project")],
+    searchTerms: [
+      msg(
+        "jira issues tracker api key personal access token connect bind project status board column kanban review workflow",
+      ),
+    ],
   },
   {
     id: "source-control",

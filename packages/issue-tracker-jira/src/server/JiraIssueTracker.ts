@@ -132,21 +132,21 @@ function toSummary(
   };
 }
 
-/** Where the issue stands and everywhere its workflow lets this account move it, in board order. */
-function toStates(issue: JiraApi.JiraIssue): IssueState[] {
-  const transitions = issue.transitions ?? [];
-  if (transitions.length === 0) return [];
-  const byName = new Map(
-    [issue.fields.status, ...transitions.map((transition) => transition.to)].map((status) => [
-      status.name,
-      status,
-    ]),
-  );
+/** Each status once, in board order. */
+function inBoardOrder(statuses: ReadonlyArray<JiraApi.JiraStatus>): IssueState[] {
+  const byName = new Map(statuses.map((status) => [status.name, status]));
   const rank = (status: JiraApi.JiraStatus) => {
     const index = CATEGORY_ORDER.indexOf(status.statusCategory?.key ?? "");
     return index === -1 ? 1 : index;
   };
   return [...byName.values()].toSorted((a, b) => rank(a) - rank(b)).map(toState);
+}
+
+/** Where the issue stands and everywhere its workflow lets this account move it, in board order. */
+function toStates(issue: JiraApi.JiraIssue): IssueState[] {
+  const transitions = issue.transitions ?? [];
+  if (transitions.length === 0) return [];
+  return inBoardOrder([issue.fields.status, ...transitions.map((transition) => transition.to)]);
 }
 
 function toComment(comment: JiraApi.JiraComment, issueUrl: string): IssueComment {
@@ -542,6 +542,8 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, JiraApi.JiraA
         }
         yield* jira.transition(key, wanted.id);
       }),
+
+      listStates: (input) => jira.statuses(projectKey(input.scope)).pipe(Effect.map(inBoardOrder)),
 
       listCandidates: (input) =>
         Effect.all(

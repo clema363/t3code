@@ -12,11 +12,13 @@ import {
 } from "@dnd-kit/core";
 import type { EnvironmentIssueEntry } from "@t3tools/client-runtime/issue-list";
 import { executeAtomQuery, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { msg, useGT, useMessages, type Msg } from "gt-react";
+import { IssueBoardColumn } from "@t3tools/contracts/issue";
+import { useGT, useMessages } from "gt-react";
 import { useContext, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { cn } from "~/lib/utils";
+import { useServerConfigs } from "~/state/entities";
 import { issueEnvironment, refreshIssueLists } from "~/state/issues";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { textDirection } from "~/textDirection";
@@ -28,22 +30,13 @@ import {
 } from "../pullRequest/pullRequestPresentation";
 import { toastManager } from "../ui/toast";
 import {
-  ISSUE_BOARD_COLUMNS,
+  ISSUE_BOARD_COLUMN_LABELS,
   issueBoardCards,
   issueBoardTargetState,
-  type IssueBoardColumn,
   type IssueBoardMove,
 } from "./issueBoard.logic";
 import { IssueStateGlyph } from "./issuePresentation";
 import type { IssueRowTarget } from "./IssueRow";
-
-const COLUMN_LABELS = {
-  backlog: msg({ context: "issue board column" })`Backlog`,
-  todo: msg({ context: "issue board column" })`To do`,
-  "in-progress": msg({ context: "issue board column" })`In progress`,
-  done: msg({ context: "issue board column" })`Done`,
-  canceled: msg({ context: "issue board column" })`Canceled`,
-} as const satisfies Record<IssueBoardColumn, string | Msg>;
 
 /** One tracker's issues by workflow stage. Dropping a card moves the issue in the tracker itself. */
 export function IssueBoard({
@@ -68,7 +61,15 @@ export function IssueBoard({
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 6 } }),
   );
-  const cards = issueBoardCards(rows, moves);
+  const configs = useServerConfigs();
+  const chosenFor = ({ environmentId, projectId }: EnvironmentIssueEntry) => {
+    const settings = configs.get(environmentId)?.settings;
+    return (
+      settings?.projectSettingsOverrides[projectId]?.issueBoardColumns ??
+      settings?.issueBoardColumns
+    );
+  };
+  const cards = issueBoardCards(rows, moves, chosenFor);
   const dragged = rows.find((row) => row.url === draggedUrl);
 
   const move = async (entry: EnvironmentIssueEntry, column: IssueBoardColumn) => {
@@ -99,10 +100,10 @@ export function IssueBoard({
       refuse(readableFailure(squashAtomCommandFailure(detail), gt`The tracker refused it.`));
       return;
     }
-    const target = issueBoardTargetState(detail.value.states, column);
+    const target = issueBoardTargetState(detail.value.states, column, chosenFor(entry));
     if (target === undefined) {
       const state = detail.value.state.name;
-      const columnName = m(COLUMN_LABELS[column]);
+      const columnName = m(ISSUE_BOARD_COLUMN_LABELS[column]);
       refuse(gt`Its workflow has no move from "${{ state }}" to "${{ columnName }}".`);
       return;
     }
@@ -117,7 +118,7 @@ export function IssueBoard({
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     setDraggedUrl(null);
     const entry = rows.find((row) => row.url === active.id);
-    const column = ISSUE_BOARD_COLUMNS.find((each) => each === over?.id);
+    const column = IssueBoardColumn.literals.find((each) => each === over?.id);
     if (entry === undefined || column === undefined || cards[column].includes(entry)) return;
     void move(entry, column);
   };
@@ -130,11 +131,11 @@ export function IssueBoard({
       onDragEnd={onDragEnd}
     >
       <div className="flex gap-3 overflow-x-auto px-1 py-2">
-        {ISSUE_BOARD_COLUMNS.map((column) => (
+        {IssueBoardColumn.literals.map((column) => (
           <BoardColumn
             key={column}
             column={column}
-            label={m(COLUMN_LABELS[column])}
+            label={m(ISSUE_BOARD_COLUMN_LABELS[column])}
             count={`${cards[column].length}${partial ? "+" : ""}`}
           >
             {cards[column].map((entry) => (
@@ -179,7 +180,7 @@ function BoardColumn({
       ref={setNodeRef}
       aria-label={label}
       className={cn(
-        "flex min-h-48 min-w-48 flex-1 basis-0 flex-col gap-2 rounded-xl bg-muted/40 p-2",
+        "flex min-h-48 min-w-36 flex-1 basis-0 flex-col gap-2 rounded-xl bg-muted/40 p-2",
         isOver && "bg-accent ring-1 ring-ring",
       )}
     >

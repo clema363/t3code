@@ -566,6 +566,11 @@ export function createIssueEnvironmentAtoms<R, E>(
       tag: WS_METHODS.issuesCandidates,
       staleTimeMs: 60_000,
     }),
+    states: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:issues:states",
+      tag: WS_METHODS.issuesStates,
+      staleTimeMs: 60_000,
+    }),
     create: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:issues:create",
       tag: WS_METHODS.issuesCreate,

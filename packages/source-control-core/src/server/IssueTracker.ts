@@ -219,6 +219,11 @@ export interface IssueTrackerApi {
   readonly listCandidates?: (
     input: IssueScopeTarget & { readonly query?: string | undefined },
   ) => Effect.Effect<IssueCandidates, IssueTrackerError>;
+
+  /** Every state the scope's workflows use, in workflow order, for a tracker whose scopes choose their own. */
+  readonly listStates?: (
+    input: IssueScopeTarget,
+  ) => Effect.Effect<ReadonlyArray<IssueState>, IssueTrackerError>;
 }
 
 /** What a user saved to reach a standalone tracker: the secret, and the descriptor's fields. */

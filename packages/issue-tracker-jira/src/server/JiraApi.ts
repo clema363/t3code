@@ -42,6 +42,9 @@ const Status = Schema.Struct({
 });
 export type JiraStatus = typeof Status.Type;
 
+/** What `project/{key}/statuses` answers: the statuses of each issue type's workflow. */
+export const StatusesByIssueType = Schema.Array(Schema.Struct({ statuses: Schema.Array(Status) }));
+
 const Transition = Schema.Struct({ id: Schema.String, name: Schema.String, to: Status });
 export type JiraTransition = typeof Transition.Type;
 
@@ -215,6 +218,10 @@ export class JiraApi extends Context.Service<
       ReadonlyArray<{ readonly id: string; readonly name: string; readonly subtask: boolean }>,
       IssueTrackerError
     >;
+    /** Each issue type has its own workflow, so a status can be listed once per type. */
+    readonly statuses: (
+      project: string,
+    ) => Effect.Effect<ReadonlyArray<JiraStatus>, IssueTrackerError>;
     readonly createIssue: (
       fields: Record<string, unknown>,
     ) => Effect.Effect<{ readonly key: string }, IssueTrackerError>;
@@ -465,6 +472,12 @@ export const make = Effect.gen(function* () {
       ),
     );
 
+  const statuses: JiraApi["Service"]["statuses"] = (project) =>
+    send("statuses", StatusesByIssueType, {
+      method: "GET",
+      path: `/rest/api/3/project/${encodeURIComponent(project)}/statuses`,
+    }).pipe(Effect.map((types) => types.flatMap((type) => type.statuses)));
+
   const createIssue: JiraApi["Service"]["createIssue"] = (fields) =>
     send("createIssue", Schema.Struct({ key: Schema.String }), {
       method: "POST",
@@ -557,6 +570,7 @@ export const make = Effect.gen(function* () {
     getComments,
     permissions,
     issueTypes,
+    statuses,
     createIssue,
     updateIssue,
     transition,

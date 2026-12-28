@@ -238,6 +238,7 @@ import {
   IssueSetStateInput,
   IssueSummariesInput,
   IssueSummary,
+  IssueStateList,
   IssueTemplateList,
   IssueTrackerBindProjectInput,
   IssueTrackerConnectInput,
@@ -787,6 +788,7 @@ export const WS_METHODS = {
   issuesComments: "issues.comments",
   issuesTemplates: "issues.templates",
   issuesCandidates: "issues.candidates",
+  issuesStates: "issues.states",
   issuesCreate: "issues.create",
   issuesComment: "issues.comment",
   issuesUpdate: "issues.update",
@@ -1686,6 +1688,13 @@ const WsIssuesTemplatesRpc = Rpc.make(WS_METHODS.issuesTemplates, {
 const WsIssuesCandidatesRpc = Rpc.make(WS_METHODS.issuesCandidates, {
   payload: IssueCandidatesInput,
   success: IssueCandidates,
+  error: IssueRpcError,
+});
+
+/** Read when Settings maps a tracker's states to the board's columns. */
+const WsIssuesStatesRpc = Rpc.make(WS_METHODS.issuesStates, {
+  payload: IssueScopeRef,
+  success: IssueStateList,
   error: IssueRpcError,
 });
 
@@ -2818,6 +2827,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsIssuesCommentsRpc,
   WsIssuesTemplatesRpc,
   WsIssuesCandidatesRpc,
+  WsIssuesStatesRpc,
   WsIssuesLinkedThreadsRpc,
   WsIssuesCreateRpc,
   WsIssuesCommentRpc,

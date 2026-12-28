@@ -48,6 +48,7 @@ import { ModelSelection } from "./modelSelection.ts";
 import { ProjectScript, type ProjectMutation } from "./project.ts";
 import { DEFAULT_RUNTIME_MODE, RuntimeMode } from "./providerPolicy.ts";
 import { WorkspaceRole } from "./workspaceRole.ts";
+import { IssueBoardColumn } from "./issue.ts";
 import { BrowserProfile, BrowserProfileId, DEFAULT_BROWSER_PROFILE_ID } from "./browserProfile.ts";
 import {
   BrowserRecordingFrameRate,
@@ -1346,10 +1347,15 @@ export const PROJECT_SCOPED_SERVER_SETTING_KEYS = [
   "continueThreadsAfterServerUpdate",
   "responseStreamingMode",
   "speechProjectCustomWords",
+  "issueBoardColumns",
   "mcpServers",
   "disabledSkills",
 ] as const;
 export type ProjectScopedServerSettingKey = (typeof PROJECT_SCOPED_SERVER_SETTING_KEYS)[number];
+
+/** The board column of a tracker state, by the state's exact name. A state left out is placed by its name. */
+export const IssueBoardColumns = Schema.Record(TrimmedNonEmptyString, IssueBoardColumn);
+export type IssueBoardColumns = typeof IssueBoardColumns.Type;
 
 export const ProjectProviderInstanceOverride = Schema.Struct({
   enabled: Schema.optionalKey(Schema.Boolean),
@@ -1386,6 +1392,7 @@ export const ProjectSettingsOverrides = Schema.Struct({
   continueThreadsAfterServerUpdate: Schema.optionalKey(Schema.Boolean),
   responseStreamingMode: Schema.optionalKey(ResponseStreamingMode),
   speechProjectCustomWords: Schema.optionalKey(SpeechCustomWords),
+  issueBoardColumns: Schema.optionalKey(IssueBoardColumns),
   providerInstances: Schema.optionalKey(
     Schema.Record(ProviderInstanceId, ProjectProviderInstanceOverride),
   ),
@@ -1633,6 +1640,7 @@ export const ServerSettings = Schema.Struct({
   workspaceRole: Schema.NullOr(WorkspaceRole).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
+  issueBoardColumns: IssueBoardColumns.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
 
   projectSettingsOverrides: Schema.Record(
     ProjectId,
@@ -2432,6 +2440,7 @@ export const ServerSettingsPatch = Schema.Struct({
   defaultModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   defaultRuntimeMode: Schema.optionalKey(RuntimeMode),
   workspaceRole: Schema.optionalKey(Schema.NullOr(WorkspaceRole)),
+  issueBoardColumns: Schema.optionalKey(IssueBoardColumns),
   fallbackModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   /** Replaces each project's override set; null removes it. Omitted providerInstances retains its stored value. */
   projectSettingsOverrides: Schema.optionalKey(
