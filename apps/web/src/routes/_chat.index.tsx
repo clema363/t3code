@@ -3,7 +3,8 @@ import { readNewThreadProjectRef } from "../lib/newThreadProject";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { deadlineAfter } from "@t3tools/client-runtime/clock";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Navigate, useRouter } from "@tanstack/react-router";
+import { useAtomValue } from "@effect/atom-react";
 import { T, useGT } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
@@ -14,6 +15,10 @@ import { HostedEmptyState } from "../components/HostedEmptyState";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../components/ui/empty";
 import { SidebarInset } from "../components/ui/sidebar";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
+import {
+  ISSUE_BOARD_PREFERENCES,
+  readIssueListPreferences,
+} from "../components/issue/issueListPreferences";
 import { pickHomeProject } from "../homeDraft";
 import { useDeadlinePassed } from "../hooks/useDeadline";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
@@ -28,6 +33,8 @@ import {
   useEnvironments,
   usePrimaryEnvironment,
 } from "../state/environments";
+import { primaryServerConfigLiveAtom } from "../state/server";
+import { useReadOnlyWorkspaceRole } from "../state/workspaceRole";
 import { expectsPrimaryEnvironment, useEnvironmentShellHasSnapshot } from "../state/shell";
 
 const PRIMARY_STARTUP_TIMEOUT_MS = 5_000;
@@ -50,6 +57,8 @@ function IndexDraftLanding() {
   const bootstrapped = useAllEnvironmentShellsBootstrapped();
   const primary = usePrimaryEnvironment();
   const primaryHasSnapshot = useEnvironmentShellHasSnapshot(primary?.environmentId ?? null);
+  const primaryConfigLive = useAtomValue(primaryServerConfigLiveAtom);
+  const readOnlyRole = useReadOnlyWorkspaceRole(primary?.environmentId ?? null);
   const connected = useConnectedEnvironmentIds();
   const handleNewThread = useNewThreadHandler();
   const router = useRouter();
@@ -64,11 +73,11 @@ function IndexDraftLanding() {
   const phase = primary?.connection.phase ?? "available";
   const starting = phase === "available" || phase === "connecting";
   const waitingForPrimary =
-    !bootstrapped &&
-    !primaryHasSnapshot &&
+    ((!bootstrapped && !primaryHasSnapshot) || !primaryConfigLive) &&
     (starting || phase === "connected") &&
     expectsPrimaryEnvironment();
   const timedOut = useDeadlinePassed(waitingForPrimary ? deadline : null);
+  const waiting = waitingForPrimary && !timedOut;
 
   const homeProject = pickHomeProject({
     projects,
@@ -76,7 +85,7 @@ function IndexDraftLanding() {
     connectedEnvironmentIds: connected,
     primary,
   });
-  const mostRecentProject = waitingForPrimary && !timedOut ? null : homeProject;
+  const mostRecentProject = readOnlyRole || waiting ? null : homeProject;
   const attempt = startState.retryRequest;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts a draft thread in the most recent project and navigates to it while still on the index
@@ -113,8 +122,17 @@ function IndexDraftLanding() {
       />
     ) : null;
   }
+  if (readOnlyRole && !waiting && homeProject !== null) {
+    return (
+      <Navigate
+        to="/issues"
+        search={{ ...readIssueListPreferences(), ...ISSUE_BOARD_PREFERENCES }}
+        replace
+      />
+    );
+  }
   // A pending environment cannot prove the workspace is empty.
-  return bootstrapped ? <NoProjectsHero /> : null;
+  return bootstrapped && homeProject === null ? <NoProjectsHero /> : null;
 }
 
 function DraftStartError({ onRetry }: { readonly onRetry: () => void }) {

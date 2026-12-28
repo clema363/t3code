@@ -86,6 +86,14 @@ export const primaryServerConfigAtom = Atom.make(
   (get): ServerConfig | null => get(primaryServerStateAtom).config,
 ).pipe(Atom.withLabel("web-primary-server-config"));
 
+/** False while the config can still be the cached one, from before settings changed elsewhere. */
+export const primaryServerConfigLiveAtom = Atom.make((get) => {
+  const environmentId = get(primaryEnvironmentIdAtom);
+  return (
+    environmentId !== null && get(environmentSession.initialConfigValueAtom(environmentId)) !== null
+  );
+}).pipe(Atom.withLabel("web-primary-server-config-live"));
+
 // The config cache can outlive the session and predate an opt-out, so nothing is allowed until
 // this session has its own config. From then on the server's current permission counts, so a
 // host that goes from Off to Minimal resumes tracing without a reload.

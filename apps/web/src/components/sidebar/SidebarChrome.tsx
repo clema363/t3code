@@ -6,7 +6,7 @@ import {
   GiftIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { memo } from "react";
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 
@@ -21,10 +21,15 @@ import {
   type HistoryDirection,
 } from "../../navigationHistory";
 import { hasMcpFailuresAtom } from "../../state/presentation";
-import { primaryServerKeybindingsAtom } from "../../state/server";
+import { primaryServerConfigAtom, primaryServerKeybindingsAtom } from "../../state/server";
 import { useWrappedUnopened } from "../../state/wrappedNotice";
 import { cn } from "../../lib/utils";
-import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
+import {
+  useIssuesSupported,
+  usePrimaryEnvironment,
+  usePullRequestsSupported,
+} from "../../state/environments";
+import { useReadOnlyWorkspaceRole } from "../../state/workspaceRole";
 import { T3Wordmark } from "../T3Wordmark";
 import {
   resolveEnvironmentIdentificationPillLabel,
@@ -43,7 +48,7 @@ import {
   useSidebarMobile,
 } from "../ui/sidebar";
 import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPreferences";
-import { readIssueListPreferences } from "../issue/issueListPreferences";
+import { ISSUE_BOARD_PREFERENCES, readIssueListPreferences } from "../issue/issueListPreferences";
 import { IssueGlyph } from "../issue/issuePresentation";
 import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
 import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
@@ -52,6 +57,7 @@ import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
 import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUpdatePill";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
+import { WORKSPACE_ROLES } from "../workspaceRole/workspaceRoles";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
@@ -62,6 +68,11 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   const stageLabel = useEnvironmentStageLabel();
   const environmentIdentificationMode = useEnvironmentIdentificationMode();
   const gt = useGT();
+  const m = useMessages();
+  const role = useAtomValue(
+    primaryServerConfigAtom,
+    (config) => config?.settings.workspaceRole ?? null,
+  );
   const backdropVariant = resolveSidebarStageBackdropVariant(
     stageLabel,
     environmentIdentificationMode,
@@ -100,6 +111,13 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
           <div className="ml-1 flex h-7 items-center">
             <Badge data-environment-identification="pill" size="sm" variant="secondary">
               {pillLabel}
+            </Badge>
+          </div>
+        ) : null}
+        {role ? (
+          <div className="ml-1 flex h-7 items-center">
+            <Badge size="sm" variant="secondary">
+              {m(WORKSPACE_ROLES[role].label)}
             </Badge>
           </div>
         ) : null}
@@ -248,8 +266,11 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const navigateToMainApp = useNavigateToMainApp();
   const gt = useGT();
   const { isMobile, setOpenMobile } = useSidebarMobile();
+  const readOnlyRole = useReadOnlyWorkspaceRole(usePrimaryEnvironment()?.environmentId ?? null);
+  // The issue board is home for these roles, so it keeps the links instead of a way back.
   const isOnUtilityPage = useLocation({
-    select: (location) => isSidebarUtilityPage(location.pathname),
+    select: ({ pathname }) =>
+      isSidebarUtilityPage(pathname) && !(readOnlyRole && pathname === "/issues"),
   });
   const hasMcpFailures = useAtomValue(hasMcpFailuresAtom);
   const isWrappedUnopened = useWrappedUnopened();
@@ -270,7 +291,10 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   };
   const handleIssuesClick = () => {
     closeMobileSidebar();
-    void navigate({ to: "/issues", search: readIssueListPreferences() });
+    void navigate({
+      to: "/issues",
+      search: readIssueListPreferences(readOnlyRole ? ISSUE_BOARD_PREFERENCES : undefined),
+    });
   };
   const handleSettingsClick = () => {
     closeMobileSidebar();
@@ -323,7 +347,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
             label={gt`Settings`}
             onClick={handleSettingsClick}
           />
-          {pullRequestsSupported && !hiddenEntries.includes("pullRequests") ? (
+          {pullRequestsSupported && !readOnlyRole && !hiddenEntries.includes("pullRequests") ? (
             <SidebarUtilityItem
               icon={<PullRequestGlyph.pullRequest />}
               label={gt`Pull requests`}

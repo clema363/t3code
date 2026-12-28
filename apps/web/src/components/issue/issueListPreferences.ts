@@ -33,6 +33,13 @@ const DEFAULT_ISSUE_LIST_PREFERENCES = {
   status: "open",
 } as const satisfies IssueListPreferences;
 
+/** Every stage of the work, which the open filter would leave out. */
+export const ISSUE_BOARD_PREFERENCES = {
+  who: "all",
+  status: "all",
+  view: "board",
+} as const satisfies IssueListPreferences;
+
 const STORAGE_KEY = "t3.issues.preferences";
 
 const TEXT_MAX = 200;
@@ -98,10 +105,13 @@ export function issueListPreferences(search: {
   };
 }
 
-export function readIssueListPreferences(): IssueListPreferences {
+/** `unsaved` is what the page opens on before the person has changed a filter. */
+export function readIssueListPreferences(
+  unsaved: IssueListPreferences = DEFAULT_ISSUE_LIST_PREFERENCES,
+): IssueListPreferences {
   try {
     const raw = storage()?.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_ISSUE_LIST_PREFERENCES;
+    if (!raw) return unsaved;
     const decoded = decodePreferences(JSON.parse(raw));
     return decoded._tag === "Some"
       ? issueListPreferences(decoded.value)

@@ -305,7 +305,11 @@ import { projectHasReadyProvider } from "@t3tools/client-runtime/state/new-threa
 import { buildSidebarProjectPickerEntries } from "../sidebarProjectGrouping";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { readPullRequestListPreferences } from "~/components/pullRequest/pullRequestListPreferences";
-import { readIssueListPreferences } from "~/components/issue/issueListPreferences";
+import {
+  ISSUE_BOARD_PREFERENCES,
+  readIssueListPreferences,
+} from "~/components/issue/issueListPreferences";
+import { useReadOnlyWorkspaceRole } from "~/state/workspaceRole";
 import { IssueGlyph } from "~/components/issue/issuePresentation";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { threadRecentUse } from "@t3tools/shared/paletteSearch";
@@ -528,6 +532,7 @@ function OpenCommandPaletteDialog(props: {
   });
   const desktopLocalBootstraps = useDesktopLocalBootstraps();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
+  const readOnlyRole = useReadOnlyWorkspaceRole(primaryEnvironmentId);
   const settingsSearchItems = useCommandPaletteSettingsItems(deferredQuery.trim().length > 0);
   const { activeDraftThread, activeThread, defaultProjectRef, handleNewThread } =
     useHandleNewThread();
@@ -2008,7 +2013,10 @@ function OpenCommandPaletteDialog(props: {
       title: gt`Open issues`,
       icon: <IssueGlyph.issue className={ITEM_ICON_CLASS} />,
       run: async () => {
-        await navigate({ to: "/issues", search: readIssueListPreferences() });
+        await navigate({
+          to: "/issues",
+          search: readIssueListPreferences(readOnlyRole ? ISSUE_BOARD_PREFERENCES : undefined),
+        });
       },
     });
   }
