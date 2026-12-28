@@ -39,6 +39,7 @@ type TrackerIcon = ElementType<{ className?: string }>;
 /** Web art per tracker kind; the server supplies everything else about a tracker. */
 const TRACKER_ICONS: Partial<Record<string, TrackerIcon>> = {
   jira: JiraIcon,
+  "jira-data-center": JiraIcon,
   linear: LinearIcon,
 };
 

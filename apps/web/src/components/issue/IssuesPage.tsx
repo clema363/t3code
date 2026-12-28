@@ -30,7 +30,9 @@ import {
   CalendarArrowDownIcon,
   CircleCheckIcon,
   ClockIcon,
+  Columns3Icon,
   LayersIcon,
+  ListIcon,
   PenLineIcon,
   Plug2Icon,
   UserCheckIcon,
@@ -49,6 +51,7 @@ import {
 } from "react";
 
 import { RefreshIcon } from "~/components/ui/refresh-icon";
+import { IssueBoard } from "~/components/issue/IssueBoard";
 import { IssueDetailPanel } from "~/components/issue/IssueDetailPanel";
 import { IssueRow, type IssueRowTarget } from "~/components/issue/IssueRow";
 import {
@@ -85,6 +88,7 @@ import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { PanelLayoutControls } from "~/components/chat/PanelLayoutControls";
 import { Button } from "~/components/ui/button";
 import { Separator } from "~/components/ui/separator";
+import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import {
   Empty,
   EmptyContent,
@@ -159,6 +163,7 @@ const SORT_OPTIONS = [
 ] as const satisfies ReadonlyArray<Unresolved<PullRequestFilterOption<IssueListSort>>>;
 
 const PAGE_SIZE = 50;
+const BOARD_PAGE_SIZE = 100;
 const EMPTY_SET: ReadonlySet<string> = new Set();
 const EMPTY_RECORD = {} as const;
 const EMPTY_MAP = new Map<string, string>();
@@ -241,7 +246,7 @@ export function IssuesPage() {
   const listInput: IssueListInput = {
     state: search.status,
     involvement: search.who,
-    limit: PAGE_SIZE,
+    limit: search.view === "board" ? BOARD_PAGE_SIZE : PAGE_SIZE,
     ...(search.host ? { host: search.host } : {}),
     ...(debouncedQuery ? { query: debouncedQuery } : {}),
     ...(search.label?.length ? { labels: search.label } : {}),
@@ -413,6 +418,7 @@ export function IssuesPage() {
       ...(merged.label?.length ? { label: merged.label } : {}),
       ...(merged.assignee ? { assignee: merged.assignee } : {}),
       ...(merged.order ? { order: merged.order } : {}),
+      ...(merged.view ? { view: merged.view } : {}),
       ...(merged.selectedEnvironmentId
         ? { selectedEnvironmentId: merged.selectedEnvironmentId }
         : {}),
@@ -724,7 +730,15 @@ export function IssuesPage() {
                 )}
               </p>
             ) : null}
-            {group.rows.map((row, index) => {
+            {search.view === "board" && group.rows.length > 0 ? (
+              <IssueBoard
+                rows={group.rows}
+                selected={panelListEntry}
+                partial={group.more.length > 0}
+                onSelect={selectEntry}
+              />
+            ) : null}
+            {(search.view === "board" ? [] : group.rows).map((row, index) => {
               return (
                 <Fragment key={`${row.environmentId}:${issueEntryKey(row)}`}>
                   {index > 0 ? <Separator /> : null}
@@ -834,6 +848,22 @@ export function IssuesPage() {
                     onSubmit={updateQuery}
                   />
                 </div>
+                <ToggleGroup
+                  aria-label={gt`Issue layout`}
+                  value={[search.view ?? "list"]}
+                  onValueChange={([next]) => {
+                    // The board has columns for finished work, which the open filter leaves out.
+                    if (next === "board") updateSearch({ view: "board", status: "all" });
+                    else if (next === "list") updateSearch({ view: undefined, status: "open" });
+                  }}
+                >
+                  <Toggle value="list" aria-label={gt`List`}>
+                    <ListIcon aria-hidden />
+                  </Toggle>
+                  <Toggle value="board" aria-label={gt`Board`}>
+                    <Columns3Icon aria-hidden />
+                  </Toggle>
+                </ToggleGroup>
                 <PullRequestCompactFilterMenu
                   label={gt`Sort issues`}
                   triggerIcon={<ArrowDownUpIcon aria-hidden className="size-4" />}
@@ -875,6 +905,7 @@ export function IssuesPage() {
                       label: view.label,
                       assignee: view.assignee,
                       order: view.order,
+                      view: view.view,
                     })
                   }
                 />

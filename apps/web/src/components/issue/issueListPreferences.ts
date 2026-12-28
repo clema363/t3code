@@ -25,6 +25,7 @@ export interface IssueListPreferences {
   readonly label?: ReadonlyArray<string> | undefined;
   readonly assignee?: string | undefined;
   readonly order?: "created" | undefined;
+  readonly view?: "board" | undefined;
 }
 
 const DEFAULT_ISSUE_LIST_PREFERENCES = {
@@ -53,6 +54,7 @@ export const IssueListPreferencesSchema = Schema.Struct({
   label: Schema.optional(Schema.Array(BoundedPreference).check(Schema.isMaxLength(LABELS_MAX))),
   assignee: Schema.optional(BoundedPreference),
   order: Schema.optional(Schema.Literal("created")),
+  view: Schema.optional(Schema.Literal("board")),
 });
 const decodePreferences = Schema.decodeUnknownOption(IssueListPreferencesSchema);
 
@@ -72,6 +74,7 @@ export function issueListPreferences(search: {
   readonly label?: ReadonlyArray<string> | undefined;
   readonly assignee?: string | undefined;
   readonly order?: "created" | undefined;
+  readonly view?: "board" | undefined;
 }): IssueListPreferences {
   const host = search.host ? boundIssueFilterText(search.host) : "";
   const q = search.q ? boundIssueFilterText(search.q) : "";
@@ -91,6 +94,7 @@ export function issueListPreferences(search: {
     ...(label?.length ? { label } : {}),
     ...(assignee ? { assignee } : {}),
     ...(search.order ? { order: search.order } : {}),
+    ...(search.view ? { view: search.view } : {}),
   };
 }
 
