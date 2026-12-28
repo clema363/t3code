@@ -9,6 +9,7 @@ import {
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
 import { RuntimeMode } from "./providerPolicy.ts";
+import { isReadOnlyWorkspaceRole, WorkspaceRole } from "./workspaceRole.ts";
 
 export const ServerAuthPolicy = Schema.Literals([
   "desktop-managed-local",
@@ -128,13 +129,27 @@ export interface SessionGrantInput {
   readonly scopes?: ReadonlyArray<AuthEnvironmentScope> | undefined;
   readonly permissions?: ReadonlyArray<AuthEnvironmentScope> | undefined;
   readonly auth?: { readonly serverUpdateScope?: string | undefined } | undefined;
+  readonly workspaceRole?: WorkspaceRole | null | undefined;
 }
+
+const READ_ONLY_ROLE_DENIED_SCOPES: ReadonlySet<AuthEnvironmentScope> = new Set([
+  AuthTerminalOperateScope,
+  AuthFilesystemWriteScope,
+  AuthSourceControlWriteScope,
+]);
+
+export const workspaceRoleAllowsScope = (
+  role: WorkspaceRole | null | undefined,
+  scope: AuthEnvironmentScope,
+): boolean => !isReadOnlyWorkspaceRole(role) || !READ_ONLY_ROLE_DENIED_SCOPES.has(scope);
 
 export function sessionGrantsScope(
   session: SessionGrantInput,
   scope: AuthEnvironmentScope,
 ): boolean {
-  if (!session.authenticated) return false;
+  if (!session.authenticated || !workspaceRoleAllowsScope(session.workspaceRole, scope)) {
+    return false;
+  }
   if (session.permissions !== undefined) return session.permissions.includes(scope);
   if (session.scopes?.includes(scope)) return true;
   if (session.auth?.serverUpdateScope !== undefined) return false;
@@ -549,6 +564,8 @@ export const AuthSessionState = Schema.Struct({
   /** This client's own session, so it can tell what it did from what another client did. */
   sessionId: Schema.optionalKey(AuthSessionId),
   expiresAt: Schema.optionalKey(Schema.DateTimeUtc),
+  /** Narrows what the session may do here; see `workspaceRoleAllowsScope`. */
+  workspaceRole: Schema.optionalKey(Schema.NullOr(WorkspaceRole)),
 });
 export type AuthSessionState = typeof AuthSessionState.Type;
 

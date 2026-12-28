@@ -102,6 +102,7 @@ import {
 } from "../state/sourceControlActions";
 import { useQuietThreadProjection, useQuietThreadShell } from "~/state/entities";
 import { useProjectClone } from "~/state/projectClones";
+import { useReadOnlyWorkspaceRole } from "~/state/workspaceRole";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { useEnvironmentQuery } from "~/state/query";
 import { useFilesystemReadAccess } from "~/state/filesystem";
@@ -1048,6 +1049,7 @@ function CheckoutGitActionsControl({
     activeEnvironmentId,
     AuthSourceControlWriteScope,
   );
+  const readOnlyRole = useReadOnlyWorkspaceRole(activeEnvironmentId);
   const canOperateThread = useEnvironmentScope(activeEnvironmentId, AuthOrchestrationOperateScope);
   const configAtom = serverEnvironment.configValueAtom(activeEnvironmentId);
   const availableEditors = useAtomValue(configAtom, (config) => config?.availableEditors);
@@ -1216,7 +1218,9 @@ function CheckoutGitActionsControl({
     hasPrimaryRemote,
     messages,
   );
-  const quickActionDisabledReason = !canWriteSourceControl
+  const canRunQuickAction =
+    canWriteSourceControl || (readOnlyRole && quickAction.kind === "run_pull");
+  const quickActionDisabledReason = !canRunQuickAction
     ? gt`This connection cannot change source control.`
     : quickAction.disabled
       ? (quickAction.hint ?? gt`This action is currently unavailable.`)
@@ -1686,9 +1690,13 @@ function CheckoutGitActionsControl({
 
   if (!gitCwd) return null;
 
+  // Updating its copy is the one Git action a role that only reads code keeps.
+  const nothingForReadOnlyRole =
+    readOnlyRole && !gitActionProgress && !visibleInlineSuccess && quickAction.kind !== "run_pull";
+
   return (
     <>
-      {!showActions ? null : !isRepo ? (
+      {!showActions || nothingForReadOnlyRole ? null : !isRepo ? (
         <ThreadDetailsControl
           size="xs"
           variant="ghost"
@@ -1776,7 +1784,7 @@ function CheckoutGitActionsControl({
                   size="xs"
                   part="primary"
                   panel
-                  disabled={!canWriteSourceControl || isGitActionRunning || quickAction.disabled}
+                  disabled={!canRunQuickAction || isGitActionRunning || quickAction.disabled}
                   onClick={runQuickAction}
                 />
               }
@@ -1809,7 +1817,7 @@ function CheckoutGitActionsControl({
               </Button>
             </div>
           ) : null}
-          {!gitActionProgress ? (
+          {!gitActionProgress && !readOnlyRole ? (
             <>
               <span aria-hidden="true" className={THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS} />
               <Menu

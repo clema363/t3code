@@ -14,6 +14,13 @@ model.
   carries: a pairing link, an MCP sign-in approval, a link code from a linked environment, and a
   guest link (which reads a thread). Revoking is not capped by the caller's scopes. Admitting a
   T3 Connect device is not delegation; see [T3 Connect](./06_t3-connect.md).
+- **A team role narrows, and is not a boundary.** The `workspaceRole` server setting takes write
+  scopes away from every session, except for the issue, clone and pull RPCs that
+  [`clientRpcPermissions.ts`](../../packages/contracts/src/clientRpcPermissions.ts) lists, since
+  `source-control:write` covers those as well as commits. The person can change the role, so never
+  rely on it for security. Agents do not go through these scopes: `RuntimePolicy` holds them to a
+  read-only sandbox and `McpToolAccess` refuses T3 tools that write, so a new way to write code
+  needs all three.
 - **Why the default grant includes management scopes.** `terminal:operate` and
   `orchestration:operate` already grant OS-user execution (which can invoke `t3 auth session issue`),
   so withholding access or relay management from the default grant would not be a real boundary.

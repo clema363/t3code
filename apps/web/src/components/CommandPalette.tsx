@@ -55,6 +55,7 @@ import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { FilesystemBrowseResult } from "@t3tools/contracts/filesystem";
 import { type DesktopWslState, PRIMARY_LOCAL_ENVIRONMENT_ID } from "@t3tools/contracts/ipc";
 import type { Project } from "@t3tools/contracts/project";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
@@ -2729,7 +2730,11 @@ function OpenCommandPaletteDialog(props: {
 
     const rawDestination = (destinationPathInput ?? query).trim();
     if (
-      !readEnvironmentScope(addProjectCloneFlow.environmentId, AuthSourceControlWriteScope) ||
+      !readEnvironmentScope(
+        addProjectCloneFlow.environmentId,
+        AuthSourceControlWriteScope,
+        WS_METHODS.projectCloneStart,
+      ) ||
       !readEnvironmentScope(addProjectCloneFlow.environmentId, AuthOrchestrationOperateScope)
     ) {
       toastManager.add(
@@ -3083,6 +3088,7 @@ function OpenCommandPaletteDialog(props: {
   const canWriteSourceControl = useEnvironmentScope(
     addProjectCloneFlow?.environmentId ?? null,
     AuthSourceControlWriteScope,
+    WS_METHODS.projectCloneStart,
   );
   const canCreateClonedProject = useEnvironmentScope(
     addProjectCloneFlow?.environmentId ?? null,

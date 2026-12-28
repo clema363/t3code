@@ -1,4 +1,5 @@
 import {
+  AuthAdministrativeClientScopes,
   AuthEnvironmentMaintainScope,
   AuthDiagnosticsReadScope,
   AuthFilesystemReadScope,
@@ -24,7 +25,7 @@ import {
 import { IssueTrackerKind } from "@t3tools/contracts/issue";
 import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { WS_METHODS, WsRpcGroup } from "@t3tools/contracts/rpc";
+import { RpcScopeAuthorization, WS_METHODS, WsRpcGroup } from "@t3tools/contracts/rpc";
 import { SecretProviderId } from "@t3tools/contracts/secretReference";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { describe, expect, it } from "@effect/vitest";
@@ -174,6 +175,41 @@ describe("RPC scope middleware", () => {
     }),
   );
 });
+
+it.effect("lets a product owner write issues but not commit, open a shell or restore files", () =>
+  Effect.gen(function* () {
+    const tested = [
+      WS_METHODS.issuesComment,
+      WS_METHODS.gitRunStackedAction,
+      WS_METHODS.terminalOpen,
+      ORCHESTRATION_V2_WS_METHODS.dispatchCommand,
+    ] as const;
+    const reached: string[] = [];
+    const authorization = yield* Effect.provide(
+      RpcScopeAuthorization,
+      RpcAuthorization.layer(
+        AuthAdministrativeClientScopes,
+        undefined,
+        Effect.succeed("product-owner" as const),
+      ),
+    );
+    const payloads: Record<(typeof tested)[number], unknown> = {
+      [WS_METHODS.issuesComment]: {},
+      [WS_METHODS.gitRunStackedAction]: { actionId: "action-1", cwd: "/repo", action: "commit" },
+      [WS_METHODS.terminalOpen]: {},
+      [ORCHESTRATION_V2_WS_METHODS.dispatchCommand]: { type: "checkpoint.rollback" },
+    };
+    for (const tag of tested) {
+      yield* authorization(
+        Effect.sync(() => {
+          reached.push(tag);
+        }) as never,
+        { rpc: { _tag: tag }, payload: payloads[tag] } as never,
+      ).pipe(Effect.ignore);
+    }
+    expect(reached).toEqual([WS_METHODS.issuesComment]);
+  }),
+);
 
 it.effect("allows issue reads but requires a source-control grant before commenting", () =>
   Effect.gen(function* () {

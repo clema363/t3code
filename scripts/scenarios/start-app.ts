@@ -76,6 +76,7 @@ export const prepareHome = Effect.fn("startApp.prepareHome")(function* (home: st
     path.join(home, "userdata/settings.json"),
     yield* encodeSettings({
       defaultModelSelection: REPLAY,
+      workspaceRole: "developer",
       providerInstances: Object.fromEntries(
         REAL_PROVIDERS.map((driver) => [
           driver,

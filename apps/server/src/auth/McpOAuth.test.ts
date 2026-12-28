@@ -63,9 +63,9 @@ const makeLayerRoutes = (
       Layer.provide(
         McpOAuthHttp.layerWithLinkState(() => Effect.succeed(linkState)).pipe(
           Layer.provide(McpOAuth.layer),
-          Layer.provide(ServerSettings.layerTest()),
         ),
       ),
+      Layer.provide(ServerSettings.layerTest()),
       Layer.provide(AuthHttp.layerAuthenticatedAuth),
       Layer.provide(ServerHttp.layerApiBodyLimit),
     ),

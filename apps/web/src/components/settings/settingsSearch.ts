@@ -515,6 +515,14 @@ const SETTINGS_ROWS = [
     searchTerms: [msg("right side panel diff changes browser resize size every all threads")],
   },
   {
+    id: "workspace-role",
+    title: msg("Role"),
+    to: "/settings/general",
+    searchTerms: [
+      msg("team profile product owner business analyst tech lead developer read-only permissions"),
+    ],
+  },
+  {
     id: "project-grouping",
     title: msg("Project grouping"),
     to: "/settings/general",
@@ -1827,6 +1835,7 @@ export type SettingsSearchItemId = (typeof SETTINGS_ROWS)[number]["id"];
 
 // Panels take their section headings from here, so search finds each row by the heading shown above it.
 const SETTINGS_SUBSECTIONS = {
+  team: { title: msg("Team"), rows: ["workspace-role"] },
   notifications: {
     title: msg("Notifications"),
     rows: [

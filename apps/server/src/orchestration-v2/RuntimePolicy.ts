@@ -4,6 +4,10 @@ import { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { OrchestrationV2AppThread } from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { isRuntimeModeAbove, RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import {
+  isReadOnlyWorkspaceRole,
+  workspaceRoleAllowsDriver,
+} from "@t3tools/contracts/workspaceRole";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -51,7 +55,18 @@ export class RuntimePolicyAboveCeilingError extends Schema.TaggedError<RuntimePo
 
 export const isRuntimePolicyAboveCeilingError = Schema.is(RuntimePolicyAboveCeilingError);
 
+/** Only some agents can be held to reading, so the others do not run for a role that only reads. */
+export class RuntimePolicyRoleDriverError extends Schema.TaggedError<RuntimePolicyRoleDriverError>()(
+  "RuntimePolicyRoleDriverError",
+  { threadId: ThreadId, driver: Schema.String },
+) {
+  override get message(): string {
+    return "Your role on this server only reads code, which works with Claude and Codex. Pick one of them for this thread.";
+  }
+}
+
 export const RuntimePolicyV2Error = Schema.Union([
+  RuntimePolicyRoleDriverError,
   RuntimePolicyResolveError,
   RuntimePolicyAboveCeilingError,
 ]);
@@ -87,6 +102,24 @@ export function providerRuntimeMode(
     ? runtimeMode
     : "approval-required";
 }
+
+/**
+ * No shell or edit tool, and no approval that could grant one. MCP calls still ask, so the person
+ * sees an issue change before it is made.
+ */
+const READ_ONLY_ROLE_POLICY = {
+  runtimeMode: "approval-required",
+  approvalPolicy: {
+    granular: {
+      mcp_elicitations: true,
+      request_permissions: false,
+      rules: false,
+      sandbox_approval: false,
+      skill_approval: false,
+    },
+  },
+  sandboxPolicy: { type: "readOnly" },
+} as const;
 
 const refuseAboveCeiling = (
   managedPolicy: ServerSettings.ServerSettingsService["Service"]["managedPolicy"],
@@ -149,6 +182,25 @@ export const layerFromProjectStore: Layer.Layer<
       resolve: Effect.fn("RuntimePolicyV2.resolve")(function* (input) {
         yield* refuseAboveCeiling(managedPolicy, input.thread);
         const instance = yield* providerInstances.getInstance(input.modelSelection.instanceId);
+        const { workspaceRole } = yield* serverSettings.getSettings.pipe(
+          Effect.mapError(
+            (cause) =>
+              new RuntimePolicyResolveError({
+                projectId: input.thread.projectId,
+                providerInstanceId: input.modelSelection.instanceId,
+                cause,
+              }),
+          ),
+        );
+        if (
+          instance !== undefined &&
+          !workspaceRoleAllowsDriver(workspaceRole, instance.driverKind)
+        ) {
+          return yield* new RuntimePolicyRoleDriverError({
+            threadId: input.thread.id,
+            driver: instance.driverKind,
+          });
+        }
         const supportedRuntimeModes =
           instance === undefined
             ? undefined
@@ -183,6 +235,7 @@ export const layerFromProjectStore: Layer.Layer<
           interactionMode: input.thread.interactionMode,
           cwd,
           ...(maxRuntimeMode === undefined ? {} : { maxRuntimeMode }),
+          ...(isReadOnlyWorkspaceRole(workspaceRole) ? READ_ONLY_ROLE_POLICY : {}),
         };
         if (input.includeWorkspace === false)
           return ProviderAdapter.ProviderAdapterRuntimePolicy.make(policy);

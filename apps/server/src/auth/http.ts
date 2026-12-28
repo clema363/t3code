@@ -49,6 +49,7 @@ import { traceAuthenticatedRelayRequest, traceRelayRequest } from "../cloud/trac
 import { deriveAuthClientMetadata } from "./utils.ts";
 import { checkRequestDpopProof } from "./dpop.ts";
 import { requestUrl } from "../requestUrl.ts";
+import * as ServerSettings from "../serverSettings.ts";
 
 const CREDENTIAL_RESPONSE_HEADERS = {
   "cache-control": "no-store",
@@ -312,6 +313,7 @@ export const layer = HttpApiBuilder.group(
   Effect.fnUntraced(function* (handlers) {
     const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
     const sessions = yield* SessionStore.SessionStore;
+    const serverSettings = yield* ServerSettings.ServerSettingsService;
 
     return handlers
       .handle(
@@ -340,7 +342,9 @@ export const layer = HttpApiBuilder.group(
               );
               yield* appendCredentialResponseHeaders;
             }
-            return result;
+            if (!result.authenticated) return result;
+            const workspaceRole = yield* ServerSettings.workspaceRole(serverSettings);
+            return { ...result, workspaceRole };
           },
           Effect.catchIf(EnvironmentAuth.isServerAuthInternalError, (error) =>
             failEnvironmentInternal("internal_error", error),

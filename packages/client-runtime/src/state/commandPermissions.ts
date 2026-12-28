@@ -1,10 +1,9 @@
-import {
-  sessionGrantsScope,
-  type AuthSessionState,
-  type AuthEnvironmentScope,
-} from "@t3tools/contracts/auth";
+import type { AuthEnvironmentScope, AuthSessionState } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { clientRpcRequiredScopes } from "@t3tools/contracts/clientRpcPermissions";
+import {
+  clientRpcRequiredScopes,
+  sessionGrantsScopeForRpc,
+} from "@t3tools/contracts/clientRpcPermissions";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -31,7 +30,7 @@ function makeCommandPermissions<R, E>(
         return (
           result._tag !== "Failure" &&
           session !== null &&
-          scopes.every((scope) => sessionGrantsScope(session, scope))
+          scopes.every((scope) => sessionGrantsScopeForRpc(session, method, scope))
         );
       }),
     ),
@@ -57,7 +56,8 @@ function makeCommandPermissions<R, E>(
             Effect.orElseSucceed(() => Option.none<AuthSessionState>()),
           );
           const missing = scopes.find(
-            (scope) => Option.isNone(session) || !sessionGrantsScope(session.value, scope),
+            (scope) =>
+              Option.isNone(session) || !sessionGrantsScopeForRpc(session.value, method, scope),
           );
           if (missing !== undefined) return yield* scopeRequiredError(missing);
         }),

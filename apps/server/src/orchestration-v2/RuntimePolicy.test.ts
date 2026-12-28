@@ -5,7 +5,7 @@ import { EventId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { OrchestrationV2AppThread } from "@t3tools/contracts/orchestrationV2";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
@@ -78,6 +78,7 @@ const supportedRuntimeModesByInstance = new Map<ProviderInstanceId, ReadonlyArra
 ]);
 const providerInstanceFor = (instanceId: ProviderInstanceId) =>
   ({
+    driverKind: ProviderDriverKind.make(instanceId),
     snapshot: {
       getSnapshot: Effect.succeed({
         supportedRuntimeModes: supportedRuntimeModesByInstance.get(instanceId),
@@ -296,6 +297,26 @@ it.layer(layerTest)("RuntimePolicyV2", (it) => {
     }),
   );
 });
+
+it.effect("holds an agent to reading for a product owner, whatever mode the thread asks for", () =>
+  Effect.gen(function* () {
+    const policy = yield* RuntimePolicy.RuntimePolicyV2;
+    const thread = makeThread({
+      now: yield* DateTime.now,
+      worktreePath: null,
+      runtimeMode: "full-access",
+    });
+    const resolved = yield* policy.resolve({ thread, modelSelection });
+    assert.equal(resolved.runtimeMode, "approval-required");
+    assert.deepEqual(resolved.sandboxPolicy, { type: "readOnly" });
+    const refused = yield* policy
+      .resolve({ thread, modelSelection: { instanceId: grokInstanceId, model: "test-model" } })
+      .pipe(Effect.flip);
+    assert.equal(refused._tag, "RuntimePolicyRoleDriverError");
+  }).pipe(
+    Effect.provide(layerWithPolicy(undefined, { settings: { workspaceRole: "product-owner" } })),
+  ),
+);
 
 it.layer(layerTaskFolderPolicy)("RuntimePolicyV2 in a task folder", (it) => {
   it.effect("reaches the task folder's worktrees, never the checkouts they were made from", () =>

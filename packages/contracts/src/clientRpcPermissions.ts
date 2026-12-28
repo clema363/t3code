@@ -12,10 +12,14 @@ import {
   AuthTerminalOperateScope,
   type AuthEnvironmentScope,
   mcpClientScopes,
+  sessionGrantsScope,
+  type SessionGrantInput,
+  workspaceRoleAllowsScope,
 } from "./auth.ts";
 import { PeerLinkLinkPairingInput } from "./peerLink.ts";
 import { ORCHESTRATION_V2_WS_METHODS } from "./orchestrationV2.ts";
 import { WS_METHODS } from "./rpc.ts";
+import type { WorkspaceRole } from "./workspaceRole.ts";
 
 /** Incremental client enforcement; the server still authorizes every request. */
 export const CLIENT_GUARDED_RPC_SCOPES = {
@@ -120,6 +124,42 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.agentFeedbackAnswerRequest]: AuthOrchestrationOperateScope,
 } as const;
 export type ClientGuardedRpcTag = keyof typeof CLIENT_GUARDED_RPC_SCOPES;
+
+/**
+ * What a role that only reads code keeps from the scopes it loses: writing issues, and getting
+ * and updating its own copy of a repository.
+ */
+const READ_ONLY_ROLE_METHODS: ReadonlySet<string> = new Set([
+  WS_METHODS.issuesCreate,
+  WS_METHODS.issuesComment,
+  WS_METHODS.issuesUpdate,
+  WS_METHODS.issuesSetState,
+  WS_METHODS.issuesReact,
+  WS_METHODS.sourceControlCloneRepository,
+  WS_METHODS.projectCloneStart,
+  WS_METHODS.projectCloneCancel,
+  WS_METHODS.projectCloneRetry,
+  WS_METHODS.vcsPull,
+]);
+
+export const workspaceRoleAllowsRpc = (
+  role: WorkspaceRole | null | undefined,
+  method: string,
+  requiredScopes: ReadonlyArray<AuthEnvironmentScope>,
+): boolean =>
+  READ_ONLY_ROLE_METHODS.has(method) ||
+  requiredScopes.every((scope) => workspaceRoleAllowsScope(role, scope));
+
+/** `sessionGrantsScope` for one method, which the session's role may keep without its scope. */
+export const sessionGrantsScopeForRpc = (
+  session: SessionGrantInput,
+  method: string,
+  scope: AuthEnvironmentScope,
+): boolean =>
+  sessionGrantsScope(
+    READ_ONLY_ROLE_METHODS.has(method) ? { ...session, workspaceRole: null } : session,
+    scope,
+  );
 
 const decodePrepareThread = Schema.decodeUnknownSync(GitPreparePullRequestThreadInput);
 const decodeStackedAction = Schema.decodeUnknownSync(GitRunStackedActionInput);

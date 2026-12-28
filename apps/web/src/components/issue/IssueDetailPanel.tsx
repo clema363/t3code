@@ -30,6 +30,7 @@ import type {
   IssueRef,
 } from "@t3tools/contracts/issue";
 import type { PullRequestRef } from "@t3tools/contracts/pullRequest";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { formatCount } from "@t3tools/shared/usageFormat";
 import {
   CheckIcon,
@@ -888,6 +889,7 @@ export function IssueDetailPanel({
                   completionScope={null}
                   saving={saving}
                   allowEmpty
+                  saveMethod={WS_METHODS.issuesUpdate}
                   onSave={(next) => void save({ body: next })}
                   onCancel={() => cancelEditing("body")}
                 />

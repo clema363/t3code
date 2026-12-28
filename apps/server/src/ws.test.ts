@@ -1679,6 +1679,7 @@ const serveWebSocketRoute = (subject: string) =>
         awaitInvalidation: () => Effect.never,
       }),
       layerTestAnalytics,
+      ServerSettings.layerTest(),
     ).pipe(Layer.provide(Layer.fresh(layerConfigSources)));
     const route = Ws.makeWsRoute(() => RpcServer.make(RpcGroup.make(), WS_RPC_SERVER_OPTIONS));
     const context = yield* Layer.build(

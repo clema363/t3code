@@ -21,6 +21,7 @@ import {
 import {
   CLIENT_GUARDED_RPC_SCOPES,
   clientRpcRequiredScopes,
+  workspaceRoleAllowsRpc,
 } from "@t3tools/contracts/clientRpcPermissions";
 import type { DeviceListInput } from "@t3tools/contracts/device";
 import {
@@ -38,6 +39,7 @@ import {
   requiredScopesForProjectMutation,
 } from "@t3tools/contracts/settings";
 import { containsSecretReference } from "@t3tools/contracts/settingsSecretValue";
+import { isReadOnlyWorkspaceRole, type WorkspaceRole } from "@t3tools/contracts/workspaceRole";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Layer from "effect/Layer";
@@ -395,7 +397,19 @@ const requiredScopesForRpcCall = (
     : scopes;
 };
 
+const READ_ONLY_ROLE_MESSAGE =
+  "Your role on this server only reads code. Change it in Settings → General → Role.";
+
+/** A rewind that puts files back writes to the checkout, whatever scope the command needs. */
+const restoresFiles = (method: string, payload: unknown): boolean => {
+  if (method !== ORCHESTRATION_V2_WS_METHODS.dispatchCommand) return false;
+  const command = payload as OrchestrationV2Command;
+  return command.type === "checkpoint.rollback" && command.restoreFiles !== false;
+};
+
 /**
+ * `workspaceRole` is read on every request, since it can change while a client is connected.
+ *
  * `onAuthorized` runs once after an authorized request succeeds; for a stream
  * RPC, that is when the stream completes. Every RPC passes through here, so it
  * is the one place to observe requests without wrapping each handler.
@@ -403,14 +417,30 @@ const requiredScopesForRpcCall = (
 export const layer = (
   scopes: ReadonlyArray<AuthEnvironmentScope>,
   onAuthorized?: (method: string, payload: unknown) => Effect.Effect<void>,
+  workspaceRole: Effect.Effect<WorkspaceRole | null> = Effect.succeed(null),
 ) =>
   Layer.succeed(RpcScopeAuthorization)((effect, { rpc, payload }) => {
     const requiredScopes = requiredScopesForRpcCall(rpc._tag, payload);
     const requiredScope = requiredScopes.find((scope) => !scopes.includes(scope));
     if (requiredScope !== undefined) return Effect.fail(rpcAuthorizationError(requiredScope));
-    return onAuthorized === undefined
-      ? effect
-      : Effect.tap(effect, () => onAuthorized(rpc._tag, payload));
+    const authorized =
+      onAuthorized === undefined
+        ? effect
+        : Effect.tap(effect, () => onAuthorized(rpc._tag, payload));
+    return Effect.flatMap(workspaceRole, (role) => {
+      if (
+        workspaceRoleAllowsRpc(role, rpc._tag, requiredScopes) &&
+        !(isReadOnlyWorkspaceRole(role) && restoresFiles(rpc._tag, payload))
+      ) {
+        return authorized;
+      }
+      return Effect.fail(
+        new EnvironmentAuthorizationError({
+          message: READ_ONLY_ROLE_MESSAGE,
+          ...authScopeRequiredResponse(requiredScopes[0]!),
+        }),
+      );
+    });
   });
 
 /** Retrying can install or restart tools even though ordinary listing is readable. */

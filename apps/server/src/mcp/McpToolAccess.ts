@@ -15,7 +15,7 @@ import * as Struct from "effect/Struct";
 import type * as Layer from "effect/Layer";
 import type * as Scope from "effect/Scope";
 import * as McpSchema from "effect/ai/McpSchema";
-import type * as Tool from "effect/ai/Tool";
+import * as Tool from "effect/ai/Tool";
 import type * as Toolkit from "effect/ai/Toolkit";
 
 import {
@@ -477,6 +477,45 @@ const THREAD_ONLY = new Set<unknown>([
 ]);
 
 /**
+ * What an agent may still change for a role that only reads code: issues, and conversations,
+ * whose agents are held to reading as well. A new tool stays refused until it is listed.
+ */
+const READ_ONLY_ROLE_TOOLS: ReadonlySet<string> = new Set([
+  "create_issue",
+  "comment_on_issue",
+  "set_issue_state",
+  "link_issue",
+  "unlink_issue",
+  "delegate_task",
+  "task_status",
+  "task_cancel",
+  "create_threads",
+  "t3_thread_launch",
+  "t3_thread_organize",
+  "t3_thread_read",
+  "t3_thread_send",
+  "t3_thread_update",
+  "t3_thread_interrupt",
+]);
+
+const refuseForReadOnlyRole = (tool: Tool.Any) =>
+  Context.get(tool.annotations, Tool.Readonly) || READ_ONLY_ROLE_TOOLS.has(tool.name)
+    ? Effect.void
+    : McpInvocationContext.McpInvocationContext.pipe(
+        Effect.flatMap((scope) =>
+          scope.readOnlyRole === true
+            ? Effect.fail(
+                new OrchestratorMcpFailure({
+                  code: "capability_denied",
+                  message:
+                    "This person's role on this server only reads code. They can work on issues, not on code, branches or pull requests.",
+                }),
+              )
+            : Effect.void,
+        ),
+      );
+
+/**
  * Every tool that takes a linked environment runs there the same way: its
  * declaration checks the caller here, and the same call goes to the other
  * environment, which checks the rest. The handler here never sees
@@ -529,10 +568,14 @@ const routed = Effect.fn("McpToolAccess.routed")(function* <Tools extends Record
   }
   // The MCP result of a declared failure is its message, so its code is noted here for analytics.
   for (const [name, handle] of Object.entries(handlers)) {
+    const tool = toolkit.tools[name];
     handlers[name] = (params: unknown) =>
-      (handle as (params: unknown) => Effect.Effect<unknown, Tool.Failure<Tools[keyof Tools]>>)(
-        params,
-      ).pipe(
+      (tool === undefined ? Effect.void : refuseForReadOnlyRole(tool)).pipe(
+        Effect.andThen(
+          (handle as (params: unknown) => Effect.Effect<unknown, Tool.Failure<Tools[keyof Tools]>>)(
+            params,
+          ),
+        ),
         Effect.tapError(
           Effect.fnUntraced(function* (error) {
             const failure = yield* ToolFailures.ToolCallFailure;

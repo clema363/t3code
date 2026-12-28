@@ -1,6 +1,7 @@
 import { canCreateProjectInEnvironment } from "@t3tools/client-runtime/operations/projects";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { AuthSourceControlWriteScope } from "@t3tools/contracts/auth";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 
 import type { EnvironmentOption } from "../components/BranchToolbar.logic";
@@ -19,7 +20,11 @@ export function useAddProjectTargets(
   projectEnvironments: readonly Pick<EnvironmentOption, "environmentId">[] | undefined,
 ): readonly AddProjectTarget[] {
   const { environments } = useEnvironments();
-  const canClone = useEnvironmentsWithScope(environments, AuthSourceControlWriteScope);
+  const canClone = useEnvironmentsWithScope(
+    environments,
+    AuthSourceControlWriteScope,
+    WS_METHODS.projectCloneStart,
+  );
   if (!project?.repositoryIdentity?.locator.remoteUrl) return [];
   const hasProject = new Set([
     project.environmentId,

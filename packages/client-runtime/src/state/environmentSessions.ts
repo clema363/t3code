@@ -425,8 +425,10 @@ const make = Effect.gen(function* () {
       Effect.map(Option.flatten),
       Effect.orElseSucceed(() => Option.none<AuthSessionState>()),
     );
+    // This state may be older than the last role change, so the role is left to the server.
     const missing = scopes.find(
-      (scope) => Option.isNone(state) || !sessionGrantsScope(state.value, scope),
+      (scope) =>
+        Option.isNone(state) || !sessionGrantsScope({ ...state.value, workspaceRole: null }, scope),
     );
     if (missing !== undefined) return yield* scopeRequiredError(missing);
   });

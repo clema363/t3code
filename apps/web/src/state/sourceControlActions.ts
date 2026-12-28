@@ -15,6 +15,7 @@ import {
   AuthSourceControlWriteScope,
   EnvironmentAuthorizationError,
 } from "@t3tools/contracts/auth";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { GitResolvePullRequestResult } from "@t3tools/contracts/git";
 import type {
@@ -84,7 +85,12 @@ function useAction<
   readonly managedExternally?: boolean;
 }): SourceControlActionState<TArgs, R> {
   const m = useMessages();
-  const isAllowed = useEnvironmentScope(input.scope.environmentId, AuthSourceControlWriteScope);
+  const forMethod = input.kind === "pull" ? WS_METHODS.vcsPull : undefined;
+  const isAllowed = useEnvironmentScope(
+    input.scope.environmentId,
+    AuthSourceControlWriteScope,
+    forMethod,
+  );
   const operation = ACTION_OPERATION[input.kind];
   const state = useAtomValue(vcsActionManager.stateAtom(input.scope));
   const ownsState = state.operation === operation;
@@ -96,7 +102,7 @@ function useAction<
   const run = async (...args: TArgs) => {
     if (
       input.scope.environmentId === null ||
-      !readEnvironmentScope(input.scope.environmentId, AuthSourceControlWriteScope)
+      !readEnvironmentScope(input.scope.environmentId, AuthSourceControlWriteScope, forMethod)
     ) {
       return AsyncResult.failure<never, EnvironmentAuthorizationError>(
         Cause.fail(

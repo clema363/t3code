@@ -4,6 +4,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
 import { NotificationSettings } from "./NotificationSettings";
 import { TelemetrySettings } from "./TelemetrySettings";
+import { WorkspaceRoleSettings } from "./WorkspaceRoleSettings";
 import { SidebarNavigationSettings } from "./SidebarNavigationSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import {
@@ -891,6 +892,9 @@ export function GeneralSettingsPanel() {
 
   return (
     <SettingsPageContainer>
+      <SettingsSection {...subsection("team")}>
+        <WorkspaceRoleSettings />
+      </SettingsSection>
       <SettingsSection {...subsection("notifications")}>
         <NotificationSettings />
         <SettingsRow

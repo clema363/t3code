@@ -2071,3 +2071,10 @@ export const mcpSignInNoticeDismissed = (
         ),
         Effect.orElseSucceed(() => false),
       );
+
+/** The role that narrows what clients and agents may do here. Unreadable settings restrict nothing. */
+export const workspaceRole = (settings: ServerSettingsService["Service"]) =>
+  settings.getSettings.pipe(
+    Effect.map((current) => current.workspaceRole),
+    Effect.orElseSucceed(() => null),
+  );

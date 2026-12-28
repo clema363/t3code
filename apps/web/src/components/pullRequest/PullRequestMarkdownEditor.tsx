@@ -25,6 +25,7 @@ export function PullRequestMarkdownEditor({
   label,
   saving,
   allowEmpty = false,
+  saveMethod,
   className,
   onSave,
   onCancel,
@@ -39,13 +40,19 @@ export function PullRequestMarkdownEditor({
   readonly label: string;
   readonly saving: boolean;
   readonly allowEmpty?: boolean;
+  /** The RPC `onSave` calls, when it is not a pull request write. */
+  readonly saveMethod?: string;
   readonly className?: string | undefined;
   readonly onSave: (next: string) => void;
   readonly onCancel: () => void;
   readonly onDraftChange?: (next: string) => void;
 }) {
   const gt = useGT();
-  const canWriteSourceControl = useEnvironmentScope(environmentId, AuthSourceControlWriteScope);
+  const canWriteSourceControl = useEnvironmentScope(
+    environmentId,
+    AuthSourceControlWriteScope,
+    saveMethod,
+  );
   const [draft, setDraft] = useState(value);
   const [preview, setPreview] = useState(false);
   const [seed, setSeed] = useState(value);
@@ -72,7 +79,7 @@ export function PullRequestMarkdownEditor({
           if (
             !saveDisabled &&
             !event.repeat &&
-            readEnvironmentScope(environmentId, AuthSourceControlWriteScope)
+            readEnvironmentScope(environmentId, AuthSourceControlWriteScope, saveMethod)
           )
             onSave(draft);
           return;
@@ -140,7 +147,7 @@ export function PullRequestMarkdownEditor({
           disabled={!canWriteSourceControl || saving || (empty && !allowEmpty)}
           onClick={() => {
             if (
-              !readEnvironmentScope(environmentId, AuthSourceControlWriteScope) ||
+              !readEnvironmentScope(environmentId, AuthSourceControlWriteScope, saveMethod) ||
               saving ||
               (empty && !allowEmpty)
             )

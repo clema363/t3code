@@ -10,6 +10,7 @@ import {
   sessionGrantsScope,
 } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { sessionGrantsScopeForRpc } from "@t3tools/contracts/clientRpcPermissions";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -26,16 +27,18 @@ export const environmentSessionStatesAtom = environmentAtomList(
 
 const EMPTY_SESSION_STATE_ATOM = Atom.make(AsyncResult.initial<AuthSessionState>());
 
+/** `forMethod` asks about one RPC, which a read-only role may keep without its scope. */
 export function useEnvironmentScope(
   environmentId: EnvironmentId | null,
   scope: AuthEnvironmentScope,
+  forMethod?: string,
 ): boolean {
   // Select the grant: every revalidation emits a new result, and most consumers are list rows.
   return useAtomValue(
     environmentId === null
       ? EMPTY_SESSION_STATE_ATOM
       : environmentSession.sessionStateAtom(environmentId),
-    (result) => sessionHasScope(result, scope),
+    (result) => sessionHasScope(result, scope, forMethod),
   );
 }
 
@@ -66,28 +69,34 @@ export function useEnvironmentSessionId(environmentId: EnvironmentId | null): st
 export function sessionHasScope(
   result: AsyncResult.AsyncResult<AuthSessionState, unknown>,
   scope: AuthEnvironmentScope,
+  forMethod?: string,
 ): boolean {
   const session = AsyncResult.getOrElse(result, () => null);
-  return result._tag !== "Failure" && session !== null && sessionGrantsScope(session, scope);
+  if (result._tag === "Failure" || session === null) return false;
+  return forMethod === undefined
+    ? sessionGrantsScope(session, scope)
+    : sessionGrantsScopeForRpc(session, forMethod, scope);
 }
 
 const environmentsWithScopeAtom = Atom.family((key: string) => {
-  const [scope, idsKey = ""] = key.split(/\n(.*)/s) as [AuthEnvironmentScope, string?];
+  const [grant = "", idsKey = ""] = key.split(/\n(.*)/s);
+  const [scope, forMethod] = grant.split(" ") as [AuthEnvironmentScope, string?];
   const ids = idsKey === "" ? [] : (idsKey.split("\n") as EnvironmentId[]);
   const statesAtom = environmentSessionStatesAtom(idsKey);
   return Atom.make((get) => {
     const states = get(statesAtom);
-    return new Set(ids.filter((_, index) => sessionHasScope(states[index]!, scope)));
+    return new Set(ids.filter((_, index) => sessionHasScope(states[index]!, scope, forMethod)));
   }).pipe(Atom.withLabel(`web-environments-with-scope:${key}`));
 });
 
 export function useEnvironmentsWithScope(
   environments: ReadonlyArray<{ readonly environmentId: EnvironmentId }>,
   scope: AuthEnvironmentScope,
+  forMethod?: string,
 ): ReadonlySet<EnvironmentId> {
   return useAtomValue(
     environmentsWithScopeAtom(
-      `${scope}\n${environmentIdsKey(environments.map(({ environmentId }) => environmentId))}`,
+      `${forMethod === undefined ? scope : `${scope} ${forMethod}`}\n${environmentIdsKey(environments.map(({ environmentId }) => environmentId))}`,
     ),
   );
 }
@@ -95,10 +104,12 @@ export function useEnvironmentsWithScope(
 export function readEnvironmentScope(
   environmentId: EnvironmentId,
   scope: AuthEnvironmentScope,
+  forMethod?: string,
 ): boolean {
   return sessionHasScope(
     appAtomRegistry.get(environmentSession.sessionStateAtom(environmentId)),
     scope,
+    forMethod,
   );
 }
 
