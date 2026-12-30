@@ -10,6 +10,7 @@ import {
   issueTrackerSummary,
 } from "@t3tools/client-runtime/state/issue-trackers";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon, ExternalLinkIcon, PlusIcon, XIcon } from "lucide-react";
 import { Fragment, useState, type ElementType } from "react";
@@ -30,6 +31,7 @@ import { issueTrackerEnvironment } from "../../state/issueTrackers";
 import { useProjects, useServerConfigs } from "../../state/entities";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { JiraIcon, LinearIcon } from "../Icons";
+import type { SidebarProjectGroupMember } from "../../sidebarProjectGrouping";
 import { cn } from "~/lib/utils";
 import { ISSUE_BOARD_COLUMN_LABELS, issueBoardColumn } from "../issue/issueBoard.logic";
 
@@ -44,6 +46,7 @@ import { Skeleton } from "../ui/skeleton";
 import { SecretInput } from "./SecretInput";
 import { SettingResetButton, SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
+import { useProjectSettingsKey } from "./useSettingsProjectGroups";
 
 type TrackerIcon = ElementType<{ className?: string }>;
 
@@ -323,22 +326,32 @@ function TrackerRow({
   );
 }
 
-/** One picker per project of this environment: which of the tracker's scopes it reads, if any. */
+/**
+ * One picker per project of this environment: which of the tracker's scopes it reads, if any. With
+ * `onlyProjectId`, that project's picker alone, followed by how its issues are shown and written.
+ */
 function ProjectBindings({
   environmentId,
+  onlyProjectId,
   tracker,
   bindings,
   refreshing,
   refreshFailed,
 }: {
   readonly environmentId: EnvironmentId;
+  readonly onlyProjectId?: ProjectId;
   readonly tracker: IssueTrackerConnection;
   readonly bindings: IssueTrackerConnectionList["bindings"];
   readonly refreshing: boolean;
   readonly refreshFailed: boolean;
 }) {
   const gt = useGT();
-  const projects = useProjects().filter((project) => project.environmentId === environmentId);
+  const settingsKey = useProjectSettingsKey();
+  const projects = useProjects().filter(
+    (project) =>
+      project.environmentId === environmentId &&
+      (onlyProjectId === undefined || project.id === onlyProjectId),
+  );
   const bind = useAtomCommand(issueTrackerEnvironment.bindProject, {
     label: `bind project to ${tracker.displayName}`,
   });
@@ -370,61 +383,89 @@ function ProjectBindings({
 
   return (
     <>
-      <SettingsRow
-        title={gt`Projects`}
-        description={gt`Pick one or more ${{ tracker: tracker.displayName }} ${{ scope: tracker.scopeNoun }}s for each project. Their issues list beside the repository's own, and agents file new issues in the first one unless asked for another.`}
-      />
+      {onlyProjectId === undefined ? (
+        <SettingsRow
+          title={gt`Projects`}
+          description={gt`Pick one or more ${{ tracker: tracker.displayName }} ${{ scope: tracker.scopeNoun }}s for each project. Their issues list beside the repository's own, and agents file new issues in the first one unless asked for another.`}
+        />
+      ) : null}
       {projects.map((project) => {
         // A project bound to another tracker or account keeps that binding; this picker shows it unbound.
         const value = bound(project.id);
         const options = issueTrackerScopeOptions(tracker, value);
+        const key = settingsKey(environmentId, project.id);
         return (
           <Fragment key={project.id}>
             <SettingsRow
-              title={project.title}
+              title={
+                onlyProjectId === undefined
+                  ? project.title
+                  : gt`${{ tracker: tracker.displayName }} ${{ scope: tracker.scopeNoun }}`
+              }
               control={
-                <Select
-                  multiple
-                  value={[...value]}
-                  disabled={busy}
-                  onValueChange={(next) => void change(project.id, next)}
-                >
-                  <SelectTrigger
-                    aria-label={gt`${{ tracker: tracker.displayName }} ${{ scope: tracker.scopeNoun }} for ${{ project: project.title }}`}
-                    className="w-full @min-[32rem]/settings-row:w-56"
-                    size="sm"
+                <div className="flex w-full items-center gap-2 @min-[32rem]/settings-row:w-auto">
+                  <Select
+                    multiple
+                    value={[...value]}
+                    disabled={busy}
+                    onValueChange={(next) => void change(project.id, next)}
                   >
-                    <SelectValue>
-                      {value.length === 0
-                        ? gt`Not bound`
-                        : value
-                            .map(
-                              (key) =>
-                                tracker.scopes.find((scope) => scope.key === key)?.name ?? key,
-                            )
-                            .join(", ")}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectPopup>
-                    {options.map((scope) => (
-                      <SelectItem
-                        key={scope.key}
-                        value={scope.key}
-                        disabled={!scope.addable}
-                        // The checkbox marks each pick; Base UI's shading of selected rows reads as a cursor.
-                        data-selected={undefined}
-                      >
-                        <span className="flex items-center gap-2">
-                          <CheckboxMark checked={value.includes(scope.key)} />
-                          {scope.name} ({scope.key})
-                        </span>
-                      </SelectItem>
-                    ))}
-                  </SelectPopup>
-                </Select>
+                    <SelectTrigger
+                      aria-label={gt`${{ tracker: tracker.displayName }} ${{ scope: tracker.scopeNoun }} for ${{ project: project.title }}`}
+                      className="w-full @min-[32rem]/settings-row:w-56"
+                      size="sm"
+                    >
+                      <SelectValue>
+                        {value.length === 0
+                          ? gt`Not bound`
+                          : value
+                              .map(
+                                (key) =>
+                                  tracker.scopes.find((scope) => scope.key === key)?.name ?? key,
+                              )
+                              .join(", ")}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectPopup>
+                      {options.map((scope) => (
+                        <SelectItem
+                          key={scope.key}
+                          value={scope.key}
+                          disabled={!scope.addable}
+                          // The checkbox marks each pick; Base UI's shading of selected rows reads as a cursor.
+                          data-selected={undefined}
+                        >
+                          <span className="flex items-center gap-2">
+                            <CheckboxMark checked={value.includes(scope.key)} />
+                            {scope.name} ({scope.key})
+                          </span>
+                        </SelectItem>
+                      ))}
+                    </SelectPopup>
+                  </Select>
+                  {onlyProjectId === undefined && value.length > 0 && key !== undefined ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      aria-label={gt`Configure the issues of ${{ project: project.title }}`}
+                      render={
+                        <Link
+                          to="/settings/projects"
+                          search={{ project: key, machine: undefined }}
+                          hash="project-issues"
+                        />
+                      }
+                    >
+                      <T>Configure</T>
+                    </Button>
+                  ) : null}
+                </div>
               }
             />
-            {boundIssueTrackerScopes(tracker, bindings[project.id]).map((scope) => (
+            {(onlyProjectId === undefined
+              ? []
+              : boundIssueTrackerScopes(tracker, bindings[project.id])
+            ).map((scope) => (
               <BoardColumnsRow
                 key={scope}
                 environmentId={environmentId}
@@ -433,9 +474,6 @@ function ProjectBindings({
                 scope={scope}
               />
             ))}
-            {value.length > 0 ? (
-              <IssueTemplateRow environmentId={environmentId} projectId={project.id} />
-            ) : null}
           </Fragment>
         );
       })}
@@ -444,11 +482,9 @@ function ProjectBindings({
 }
 
 /** One project's own value of an issue setting; `null` goes back to the environment's. */
-function useProjectIssueSetting<Key extends "issueBoardColumns" | "issueTemplate">(
-  environmentId: EnvironmentId,
-  projectId: ProjectId,
-  key: Key,
-) {
+function useProjectIssueSetting<
+  Key extends "issueBoardColumns" | "issueBoardHiddenColumns" | "issueTemplate",
+>(environmentId: EnvironmentId, projectId: ProjectId, key: Key) {
   const settings = useServerConfigs().get(environmentId)?.settings;
   const update = useUpdateEnvironmentSettings(environmentId);
   if (settings === undefined) return null;
@@ -523,6 +559,155 @@ function IssueTemplateRow({
   );
 }
 
+/** The columns this project's board shows. */
+function VisibleColumnsRow({
+  environmentId,
+  projectId,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const hidden = useProjectIssueSetting(environmentId, projectId, "issueBoardHiddenColumns");
+  if (hidden === null) return null;
+  const visible = IssueBoardColumn.literals.filter((column) => !hidden.value.includes(column));
+  return (
+    <SettingsRow
+      title={gt`Kanban columns`}
+      description={gt`Choose the columns you use. The others stay folded on the board, with their issue count.`}
+      control={
+        <Select
+          multiple
+          value={visible}
+          onValueChange={(next) => {
+            if (next.length === 0) return;
+            const folded = IssueBoardColumn.literals.filter((column) => !next.includes(column));
+            hidden.save(folded.length === 0 ? null : folded);
+          }}
+        >
+          <SelectTrigger
+            aria-label={gt`Kanban columns`}
+            className="w-full @min-[32rem]/settings-row:w-56"
+            size="sm"
+          >
+            <SelectValue>
+              {gt`${{ shown: visible.length }} of ${{ total: IssueBoardColumn.literals.length }} shown`}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectPopup>
+            {IssueBoardColumn.literals.map((column) => (
+              <SelectItem key={column} value={column} data-selected={undefined}>
+                <span className="flex items-center gap-2">
+                  <CheckboxMark checked={visible.includes(column)} />
+                  {m(ISSUE_BOARD_COLUMN_LABELS[column])}
+                </span>
+              </SelectItem>
+            ))}
+          </SelectPopup>
+        </Select>
+      }
+    />
+  );
+}
+
+/** One project's trackers, board and issue template, on that project's own settings page. */
+export function ProjectIssueSettings({
+  members,
+}: {
+  readonly members: ReadonlyArray<SidebarProjectGroupMember>;
+}) {
+  const gt = useGT();
+  const configs = useServerConfigs();
+  const checkouts = members.filter(
+    (member) =>
+      !member.isScratch &&
+      configs.get(member.environmentId)?.environment.capabilities.issues === true,
+  );
+  if (checkouts.length === 0) return null;
+  return (
+    <SettingsSection id="project-issues" title={gt`Issues and Kanban`}>
+      {checkouts.map((member) => (
+        <Fragment key={member.physicalProjectKey}>
+          {checkouts.length > 1 ? (
+            <SettingsRow
+              title={member.environmentLabel ?? member.title}
+              description={member.workspaceRoot}
+            />
+          ) : null}
+          <ProjectTrackerRows environmentId={member.environmentId} projectId={member.id} />
+          <VisibleColumnsRow environmentId={member.environmentId} projectId={member.id} />
+          <IssueTemplateRow environmentId={member.environmentId} projectId={member.id} />
+        </Fragment>
+      ))}
+    </SettingsSection>
+  );
+}
+
+function ProjectTrackerRows({
+  environmentId,
+  projectId,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId;
+}) {
+  const gt = useGT();
+  const query = useEnvironmentQuery(
+    issueTrackerEnvironment.connections({ environmentId, input: {} }),
+  );
+  const canEdit = useAtomValue(issueTrackerEnvironment.connect.permissionAtom(environmentId));
+  if (query.data === null) {
+    return query.error === null ? (
+      <Skeleton className="mx-4 my-3 h-8" />
+    ) : (
+      <SettingsRow
+        title={gt`Could not load issue trackers`}
+        description={query.error}
+        control={
+          <Button size="xs" variant="outline" onClick={query.refresh}>
+            <T>Retry</T>
+          </Button>
+        }
+      />
+    );
+  }
+  const usable = [...query.data.trackers, ...(query.data.accounts ?? [])].filter(
+    (tracker) => tracker.connected && tracker.account !== null,
+  );
+  if (usable.length === 0) {
+    return (
+      <SettingsRow
+        title={gt`Issue tracker`}
+        description={gt`Connect Jira once for this machine, then pick this project's Jira project here.`}
+        control={
+          <Button
+            size="sm"
+            variant="outline"
+            render={<Link to="/settings/source-control" search={{ machine: environmentId }} />}
+          >
+            <T>Connect Jira</T>
+          </Button>
+        }
+      />
+    );
+  }
+  return (
+    <fieldset disabled={!canEdit} className="contents">
+      {usable.map((tracker) => (
+        <ProjectBindings
+          key={`${tracker.tracker}-${tracker.accountId ?? ""}`}
+          environmentId={environmentId}
+          onlyProjectId={projectId}
+          tracker={tracker}
+          bindings={issueTrackerBindings(query.data)}
+          refreshing={query.isPending}
+          refreshFailed={query.error !== null}
+        />
+      ))}
+    </fieldset>
+  );
+}
+
 /** Where each status of one bound scope stands on the issue board, for this project alone. */
 function BoardColumnsRow({
   environmentId,
@@ -547,8 +732,8 @@ function BoardColumnsRow({
   );
   return (
     <SettingsRow
-      title={gt`Board columns for ${{ scope }}`}
-      description={gt`Choose the board column of each ${{ tracker: tracker.displayName }} status. Which moves are allowed comes from the project's workflow in ${{ tracker: tracker.displayName }}.`}
+      title={gt`${{ tracker: tracker.displayName }} statuses of ${{ scope }}`}
+      description={gt`Each line below is a ${{ tracker: tracker.displayName }} status. Pick the Kanban column its issues go to.`}
       control={
         <Button
           type="button"

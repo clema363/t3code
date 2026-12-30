@@ -1,3 +1,4 @@
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { useMessages } from "gt-react";
 import { useClientSettings } from "../../hooks/useSettings";
 import { buildSidebarProjectSnapshots } from "../../sidebarProjectGrouping";
@@ -26,4 +27,15 @@ export function useSettingsProjectGroups() {
     },
     m,
   ).sort((a, b) => a.displayName.localeCompare(b.displayName));
+}
+
+/** Finds the key that `/settings/projects` opens a project by. */
+export function useProjectSettingsKey() {
+  const groups = useSettingsProjectGroups();
+  return (environmentId: EnvironmentId, projectId: ProjectId) =>
+    groups.find((group) =>
+      group.memberProjects.some(
+        (member) => member.environmentId === environmentId && member.id === projectId,
+      ),
+    )?.projectKey;
 }
