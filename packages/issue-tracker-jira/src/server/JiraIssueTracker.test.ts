@@ -215,7 +215,7 @@ describe("JiraIssueTracker", () => {
       const { tracker } = fakeJira({
         "GET /rest/api/3/myself": () => JULIUS,
         "GET /rest/api/3/issue/ENG-7": ({ query }) => {
-          expect(query.get("expand")).toBe("transitions,changelog");
+          expect(query.get("expand")).toBe("transitions,changelog,names");
           return issue(
             "ENG-7",
             {
@@ -400,6 +400,81 @@ describe("JiraIssueTracker", () => {
           assignee: { accountId: "acc_theo" },
         },
       });
+    }),
+  );
+
+  it.effect("changes the fields Jira lets this account edit, and refuses the rest", () =>
+    Effect.gen(function* () {
+      const { tracker, requests } = fakeJira({
+        "GET /rest/api/3/issue/ENG-7": () =>
+          issue(
+            "ENG-7",
+            { priority: { id: "3", name: "Medium" }, components: [{ id: "10", name: "API" }] },
+            {
+              editmeta: {
+                fields: {
+                  priority: {
+                    required: false,
+                    schema: { type: "priority" },
+                    operations: ["set"],
+                    allowedValues: [
+                      { id: "2", name: "High" },
+                      { id: "3", name: "Medium" },
+                    ],
+                  },
+                  components: {
+                    required: false,
+                    schema: { type: "array", items: "component" },
+                    operations: ["add", "set", "remove"],
+                    allowedValues: [
+                      { id: "10", name: "API" },
+                      { id: "11", name: "Web" },
+                    ],
+                  },
+                  duedate: { required: false, schema: { type: "date" }, operations: ["set"] },
+                  customfield_1: {
+                    required: false,
+                    schema: { type: "number" },
+                    operations: ["set"],
+                  },
+                  customfield_2: {
+                    required: false,
+                    schema: { type: "array", items: "json", custom: "x:gh-sprint" },
+                    operations: ["set"],
+                  },
+                },
+              },
+            },
+          ),
+        "PUT /rest/api/3/issue/ENG-7": () => undefined,
+      });
+      const api = yield* tracker;
+      const write = (...fields: ReadonlyArray<{ id: string; values: ReadonlyArray<string> }>) =>
+        api.update({ ...target, key: "ENG-7", fields });
+      yield* write(
+        { id: "priority", values: ["high"] },
+        { id: "components", values: ["10", "11"] },
+        { id: "duedate", values: [] },
+        { id: "customfield_1", values: ["2.5"] },
+      );
+      expect(requests.at(-1)?.body).toEqual({
+        fields: {
+          priority: { id: "2" },
+          components: [{ id: "10" }, { id: "11" }],
+          duedate: null,
+          customfield_1: 2.5,
+        },
+      });
+      const sent = requests.filter(({ method }) => method === "PUT").length;
+      for (const refused of [
+        { id: "priority", values: [] },
+        { id: "priority", values: ["Urgent"] },
+        { id: "duedate", values: ["tomorrow"] },
+        { id: "customfield_2", values: ["4"] },
+      ]) {
+        yield* write(refused).pipe(Effect.flip);
+      }
+      expect(requests.filter(({ method }) => method === "PUT")).toHaveLength(sent);
     }),
   );
 

@@ -182,6 +182,82 @@ describe("Jira Data Center", () => {
     }),
   );
 
+  it.effect("reads the chosen fields under the names this Jira gives them", () =>
+    Effect.gen(function* () {
+      const listed = issue(null);
+      const server = fakeServer({
+        "GET /jira/rest/api/2/field": () => [
+          { id: "customfield_7", name: "Story Points", custom: true },
+          { id: "summary", name: "Résumé", custom: false },
+          { id: "priority", name: "Priorité", custom: false },
+        ],
+        "POST /jira/rest/api/2/search": () => ({
+          total: 1,
+          names: {
+            priority: "Priorité",
+            duedate: "Échéance",
+            customfield_7: "Story Points",
+            customfield_8: "Sprint",
+            customfield_9: "Ancien sprint",
+            components: "Composants",
+            parent: "Parent",
+          },
+          issues: [
+            {
+              ...listed,
+              fields: {
+                ...listed.fields,
+                priority: { id: "2", name: "Haute" },
+                duedate: "2026-07-14",
+                customfield_7: 5,
+                customfield_8: [
+                  { name: "Sprint 1", state: "closed" },
+                  { name: "Sprint 2", state: "active" },
+                ],
+                customfield_9: [
+                  "com.atlassian.greenhopper.service.sprint.Sprint@1f[id=3,rapidViewId=1,state=ACTIVE,name=Sprint 3,goal=]",
+                ],
+                components: [],
+                parent: { key: "SHOP-9", fields: { summary: "Paiement" } },
+              },
+            },
+          ],
+        }),
+      });
+      const api = yield* server.tracker;
+      expect(yield* api.listFields!(TARGET)).toEqual([
+        { id: "priority", name: "Priorité" },
+        { id: "customfield_7", name: "Story Points" },
+      ]);
+      const page = yield* api.listIssues({
+        ...TARGET,
+        state: "all",
+        involvement: "all",
+        limit: 1,
+        sort: "updated",
+        fields: [
+          "priority",
+          "duedate",
+          "customfield_7",
+          "customfield_8",
+          "customfield_9",
+          "components",
+          "parent",
+          "customfield_deleted",
+        ],
+      });
+      expect(page.items[0]?.fields).toEqual([
+        { id: "priority", name: "Priorité", kind: "text", value: "Haute" },
+        { id: "duedate", name: "Échéance", kind: "date", value: "2026-07-14" },
+        { id: "customfield_7", name: "Story Points", kind: "number", value: "5" },
+        { id: "customfield_8", name: "Sprint", kind: "text", value: "Sprint 2" },
+        { id: "customfield_9", name: "Ancien sprint", kind: "text", value: "Sprint 3" },
+        { id: "components", name: "Composants", kind: "text", value: null },
+        { id: "parent", name: "Parent", kind: "text", value: "SHOP-9 Paiement" },
+      ]);
+    }),
+  );
+
   it.effect("leaves a description it could not write back untouched", () =>
     Effect.gen(function* () {
       const server = fakeServer({

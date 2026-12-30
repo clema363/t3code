@@ -23,6 +23,13 @@ import type {
 } from "@t3tools/source-control-core/server/IssueTracker";
 
 import { adfToMarkdown, hasUnwritableContent, markdownToAdf } from "./adf.ts";
+import {
+  fieldEditors,
+  fieldPayload,
+  fieldValues,
+  pickableFields,
+  withEditors,
+} from "./issueFields.ts";
 import * as JiraApi from "./JiraApi.ts";
 
 const DESCRIPTOR: StandaloneIssueTrackerDescriptor = {
@@ -31,6 +38,7 @@ const DESCRIPTOR: StandaloneIssueTrackerDescriptor = {
   // Every Jira Cloud site; the one this server reads is part of the saved credential.
   host: "atlassian.net",
   scopeNoun: "project",
+  choosesFields: true,
   credential: {
     label: "API token",
     helpUrl: "https://id.atlassian.com/manage-profile/security/api-tokens",
@@ -112,6 +120,8 @@ const actorOf = (user: JiraApi.JiraUser | null | undefined) =>
 function toSummary(
   issue: JiraApi.JiraIssue,
   origin: string,
+  chosen: ReadonlyArray<string> = [],
+  names = issue.names,
   commentCount = 0,
 ): TrackerIssueSummary {
   const { fields } = issue;
@@ -129,6 +139,7 @@ function toSummary(
     assignees: fields.assignee == null ? [] : [toActor(fields.assignee)],
     labels: (fields.labels ?? []).map((name) => ({ name, color: null })),
     commentCount,
+    ...(chosen.length === 0 ? {} : { fields: fieldValues(chosen, fields, names) }),
   };
 }
 
@@ -379,7 +390,12 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, JiraApi.JiraA
                 ]),
           ].join(" AND ") + ` ORDER BY ${input.sort === "created" ? "created" : "updated"} DESC`;
         const run = (withReference: boolean) =>
-          jira.search({ jql: jql(withReference), limit: input.limit, pageToken: input.cursor });
+          jira.search({
+            jql: jql(withReference),
+            limit: input.limit,
+            pageToken: input.cursor,
+            fields: input.fields,
+          });
         const page = yield* run(true).pipe(
           // Jira refuses the whole query over a key that names no issue.
           Effect.catchIf(
@@ -388,7 +404,7 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, JiraApi.JiraA
           ),
         );
         return {
-          items: page.issues.map((issue) => toSummary(issue, origin)),
+          items: page.issues.map((issue) => toSummary(issue, origin, input.fields, page.names)),
           nextCursor: page.nextPageToken,
         };
       }),
@@ -398,7 +414,7 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, JiraApi.JiraA
         const [origin, issue, page, allowed, me] = yield* Effect.all(
           [
             jira.origin,
-            jira.getIssue(key),
+            jira.getIssue(key, input.fields),
             jira.getComments({ key, startAt: 0, limit: COMMENTS_PAGE }),
             jira
               .permissions(key, [
@@ -412,9 +428,12 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, JiraApi.JiraA
           ],
           { concurrency: 5 },
         );
-        const summary = toSummary(issue, origin, page.total);
+        const summary = toSummary(issue, origin, input.fields, issue.names, page.total);
         return {
           ...summary,
+          ...(summary.fields === undefined
+            ? {}
+            : { fields: withEditors(summary.fields, fieldEditors(issue.editmeta, issue.fields)) }),
           body: adfToMarkdown(issue.fields.description),
           viewer: me === null ? null : toActor(me).login,
           viewerPermissions:
@@ -503,7 +522,23 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, JiraApi.JiraA
             );
           }
         }
+        const fields: Record<string, unknown> = {};
+        if (input.fields?.length) {
+          const current = yield* jira.getIssue(
+            key,
+            input.fields.map((field) => field.id),
+          );
+          const editors = fieldEditors(current.editmeta, current.fields);
+          for (const field of input.fields) {
+            const written = fieldPayload(field, editors.get(field.id));
+            if ("refusal" in written) {
+              return yield* JiraApi.fail("update", "failed", written.refusal);
+            }
+            fields[field.id] = written.payload;
+          }
+        }
         yield* jira.updateIssue(key, {
+          ...fields,
           ...(input.title === undefined ? {} : { summary: input.title }),
           ...(input.body === undefined ? {} : { description: markdownToAdf(input.body) }),
           ...(input.labels === undefined
@@ -544,6 +579,8 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, JiraApi.JiraA
       }),
 
       listStates: (input) => jira.statuses(projectKey(input.scope)).pipe(Effect.map(inBoardOrder)),
+
+      listFields: (input) => jira.fields(projectKey(input.scope)).pipe(Effect.map(pickableFields)),
 
       listCandidates: (input) =>
         Effect.all(

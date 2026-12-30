@@ -326,6 +326,10 @@ export function createIssueEnvironmentAtoms<R, E>(
       ),
     );
   });
+  // Issues held while their page is closed must be read again once a project shows other fields.
+  const fieldChoices = Atom.family((_environmentId: EnvironmentId) =>
+    Atom.make(0).pipe(Atom.keepAlive),
+  );
   // Links in different threads can mount in separate renders. Only share a read inside
   // one live session and project binding, even when two projects have the same issue keys.
   const resolver = RequestResolver.makeWith<IssueSummaryRequest>({
@@ -381,6 +385,8 @@ export function createIssueEnvironmentAtoms<R, E>(
   type DetailRequest = ReturnType<typeof request<typeof WS_METHODS.issuesDetail>>;
   const detail = createEnvironmentQueryAtomFamily(runtime, {
     label: "environment-data:issues:detail",
+    refreshTrigger: (target: { readonly environmentId: EnvironmentId }) =>
+      fieldChoices(target.environmentId),
     onAnswer: (target: IssueTarget, issue: IssueDetail, registry) =>
       Effect.sync(() => {
         if (target.input.tracker !== "gitlab") return;
@@ -474,6 +480,8 @@ export function createIssueEnvironmentAtoms<R, E>(
   type ListRequest = ReturnType<typeof request<typeof WS_METHODS.issuesList>>;
   const listQuery = createEnvironmentQueryAtomFamily(runtime, {
     label: "environment-data:issues:list",
+    refreshTrigger: (target: { readonly environmentId: EnvironmentId }) =>
+      fieldChoices(target.environmentId),
     persistence: issueListPersistence,
     staleTimeMs: 30_000,
     execute: Effect.fnUntraced(function* (
@@ -528,6 +536,9 @@ export function createIssueEnvironmentAtoms<R, E>(
         key: ({ environmentId, input }) => JSON.stringify([environmentId, input]),
       },
     }),
+    /** After a project's choice of fields was saved. */
+    fieldsChosen: (registry: AtomRegistry.AtomRegistry, environmentId: EnvironmentId) =>
+      registry.update(fieldChoices(environmentId), (count) => count + 1),
     summary,
     detail,
     linked: (
@@ -569,6 +580,11 @@ export function createIssueEnvironmentAtoms<R, E>(
     states: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:issues:states",
       tag: WS_METHODS.issuesStates,
+      staleTimeMs: 60_000,
+    }),
+    fields: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:issues:fields",
+      tag: WS_METHODS.issuesFields,
       staleTimeMs: 60_000,
     }),
     create: createEnvironmentRpcCommand(runtime, {

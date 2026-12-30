@@ -48,7 +48,7 @@ import { ModelSelection } from "./modelSelection.ts";
 import { ProjectIconColor, ProjectScript, type ProjectMutation } from "./project.ts";
 import { DEFAULT_RUNTIME_MODE, RuntimeMode } from "./providerPolicy.ts";
 import { WorkspaceRole } from "./workspaceRole.ts";
-import { IssueBoardColumn } from "./issue.ts";
+import { IssueBoardColumn, IssueFieldId } from "./issue.ts";
 import { BrowserProfile, BrowserProfileId, DEFAULT_BROWSER_PROFILE_ID } from "./browserProfile.ts";
 import {
   BrowserRecordingFrameRate,
@@ -1350,6 +1350,7 @@ export const PROJECT_SCOPED_SERVER_SETTING_KEYS = [
   "issueBoardColumns",
   "issueBoardHiddenColumns",
   "issueBoardColumnColors",
+  "issueFields",
   "issueTemplate",
   "mcpServers",
   "disabledSkills",
@@ -1370,6 +1371,13 @@ export const IssueBoardColumnColors = Schema.Record(
   Schema.optionalKey(ProjectIconColor),
 );
 export type IssueBoardColumnColors = typeof IssueBoardColumnColors.Type;
+
+export const ISSUE_FIELDS_MAX = 20;
+/** Tracker fields shown on a project's issues, in order. A tracker without fields ignores them. */
+export const IssueFields = Schema.Array(IssueFieldId).check(Schema.isMaxLength(ISSUE_FIELDS_MAX));
+export type IssueFields = typeof IssueFields.Type;
+/** The ids Jira gives these on every site. */
+export const DEFAULT_ISSUE_FIELDS: IssueFields = ["issuetype", "priority", "duedate"];
 
 /** In French, the language this fork's team writes its issues in. Agents translate the headings when asked to. */
 export const DEFAULT_ISSUE_TEMPLATE = `## Contexte
@@ -1428,6 +1436,7 @@ export const ProjectSettingsOverrides = Schema.Struct({
   issueBoardColumns: Schema.optionalKey(IssueBoardColumns),
   issueBoardHiddenColumns: Schema.optionalKey(IssueBoardHiddenColumns),
   issueBoardColumnColors: Schema.optionalKey(IssueBoardColumnColors),
+  issueFields: Schema.optionalKey(IssueFields),
   issueTemplate: Schema.optionalKey(TrimmedString),
   providerInstances: Schema.optionalKey(
     Schema.Record(ProviderInstanceId, ProjectProviderInstanceOverride),
@@ -1683,6 +1692,7 @@ export const ServerSettings = Schema.Struct({
   issueBoardColumnColors: IssueBoardColumnColors.pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
+  issueFields: IssueFields.pipe(Schema.withDecodingDefault(Effect.succeed(DEFAULT_ISSUE_FIELDS))),
   issueTemplate: TrimmedString.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_ISSUE_TEMPLATE)),
   ),
@@ -2488,6 +2498,7 @@ export const ServerSettingsPatch = Schema.Struct({
   issueBoardColumns: Schema.optionalKey(IssueBoardColumns),
   issueBoardHiddenColumns: Schema.optionalKey(IssueBoardHiddenColumns),
   issueBoardColumnColors: Schema.optionalKey(IssueBoardColumnColors),
+  issueFields: Schema.optionalKey(IssueFields),
   issueTemplate: Schema.optionalKey(TrimmedString),
   fallbackModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   /** Replaces each project's override set; null removes it. Omitted providerInstances retains its stored value. */

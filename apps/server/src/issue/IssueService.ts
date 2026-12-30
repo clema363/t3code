@@ -37,12 +37,14 @@ import {
   type IssueSetStateInput,
   type IssueSummariesInput,
   type IssueSummary,
+  type IssueFieldList,
   type IssueStateList,
   type IssueTemplateList,
   type IssueTrackerSummary,
   type IssueTrackerProjectBinding,
   type IssueUpdateInput,
 } from "@t3tools/contracts/issue";
+import { DEFAULT_ISSUE_FIELDS } from "@t3tools/contracts/settings";
 import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
 import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
@@ -58,6 +60,8 @@ import {
 import { asIssueTrackerAccount } from "@t3tools/source-control-core/server/IssueTrackerHost";
 import { parseUrl } from "@t3tools/shared/url";
 
+import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
+
 import * as IssueTrackerBindings from "../persistence/IssueTrackerBindings.ts";
 import {
   type ListSlice,
@@ -66,6 +70,7 @@ import {
 } from "../sourceControl/mergedListPage.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import * as IssueTrackerRegistry from "./IssueTrackerRegistry.ts";
 
@@ -92,8 +97,15 @@ class DetailRead implements Equal.Equal {
 }
 
 /** One issue as one tracker account sees it; the host's credential is the server's own. */
-function detailCacheKey(project: ProjectTrackerBinding, key: string, brief: boolean): string {
-  return [project.tracker, project.host, project.accountId ?? "", project.scope, key]
+function detailCacheKey(project: SupportedProject, key: string, brief: boolean): string {
+  return [
+    project.tracker,
+    project.host,
+    project.accountId ?? "",
+    project.scope,
+    key,
+    project.fields.join(","),
+  ]
     .map((part) => part.toLowerCase())
     .concat(brief ? "brief" : [])
     .join(" ");
@@ -125,6 +137,8 @@ interface ProjectTrackerBinding {
 
 /** A project the registry has a tracker for, ready to serve reads and writes. */
 interface SupportedProject extends ProjectTrackerBinding {
+  /** The tracker fields the project's settings ask for. */
+  readonly fields: ReadonlyArray<string>;
   readonly project: OrchestrationProjectShell;
   readonly api: IssueTrackerApi;
 }
@@ -240,6 +254,7 @@ export class IssueService extends Context.Service<
       input: IssueCandidatesInput,
     ) => Effect.Effect<IssueCandidates, IssueError>;
     readonly states: (input: IssueScopeRef) => Effect.Effect<IssueStateList, IssueError>;
+    readonly fields: (input: IssueScopeRef) => Effect.Effect<IssueFieldList, IssueError>;
     readonly create: (input: IssueCreateInput) => Effect.Effect<IssueCreateResult, IssueError>;
     readonly comment: (input: IssueCommentInput) => Effect.Effect<void, IssueError>;
     readonly update: (input: IssueUpdateInput) => Effect.Effect<void, IssueError>;
@@ -278,12 +293,20 @@ const make = Effect.gen(function* () {
   const projects = yield* ProjectService.ProjectService;
   const repositoryIdentities = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
   const bindings = yield* IssueTrackerBindings.IssueTrackerBindingsRepository;
+  const serverSettings = yield* ServerSettings.ServerSettingsService;
+  const chosenFields = serverSettings.getSettings.pipe(
+    Effect.map(
+      (settings) => (projectId: ProjectId) =>
+        resolveProjectSettings(settings, projectId).settings.issueFields,
+    ),
+    Effect.orElseSucceed(() => () => DEFAULT_ISSUE_FIELDS),
+  );
   const details = yield* Cache.makeWith((read: DetailRead) => read.lookup, {
     capacity: DETAIL_CACHE_CAPACITY,
     timeToLive: (exit) => (Exit.isSuccess(exit) ? DETAIL_CACHE_TTL : Duration.zero),
   });
   /** After a write, the next read must see it. */
-  const invalidateDetail = (project: ProjectTrackerBinding, key: string) =>
+  const invalidateDetail = (project: SupportedProject, key: string) =>
     Effect.forEach(
       [false, true],
       (brief) =>
@@ -380,6 +403,7 @@ const make = Effect.gen(function* () {
       Effect.flatMap(
         Effect.fnUntraced(function* (bound) {
           const host = filter.host?.trim().toLowerCase();
+          const fieldsOf = yield* chosenFields;
           const supported: SupportedProject[] = [];
           const unimplemented = new Map<
             string,
@@ -403,7 +427,11 @@ const make = Effect.gen(function* () {
               else counted.projectIds.add(candidate.project.id);
               continue;
             }
-            supported.push({ ...candidate, api: asIssueTrackerAccount(api, candidate.accountId) });
+            supported.push({
+              ...candidate,
+              fields: fieldsOf(candidate.project.id),
+              api: asIssueTrackerAccount(api, candidate.accountId),
+            });
           }
           return { supported, unimplemented };
         }),
@@ -435,8 +463,9 @@ const make = Effect.gen(function* () {
         Option.match({
           onNone: () => Effect.fail(new IssueUnavailableError({ reason: "tracker-unsupported" })),
           onSome: (project) =>
-            Effect.succeed({
+            Effect.map(chosenFields, (fieldsOf) => ({
               project,
+              fields: fieldsOf(project.id),
               api,
               // No binding names an account, so the tracker's first one serves.
               accountId: null,
@@ -444,7 +473,7 @@ const make = Effect.gen(function* () {
               host: api.standalone.host,
               scope: ref.scope.trim(),
               writable: true,
-            }),
+            })),
         }),
       ),
     );
@@ -601,6 +630,7 @@ const make = Effect.gen(function* () {
                 sort,
                 cursor: from.cursor,
                 refresh: input.refresh,
+                fields: project.fields,
               }),
             ),
             Effect.result,
@@ -738,6 +768,7 @@ const make = Effect.gen(function* () {
                 scope: project.scope,
                 key: input.key,
                 brief,
+                fields: project.fields,
               })
               .pipe(Effect.mapError(toIssueError("detail"))),
           );
@@ -831,6 +862,24 @@ const make = Effect.gen(function* () {
       ),
     );
 
+  const fields: IssueService["Service"]["fields"] = (input) =>
+    requireProject(input).pipe(
+      Effect.flatMap((project) =>
+        project.api.listFields === undefined
+          ? Effect.fail(unsupported("fields", "choosing its fields"))
+          : project.api
+              .listFields({
+                cwd: project.project.workspaceRoot,
+                host: project.host,
+                scope: project.scope,
+              })
+              .pipe(
+                Effect.map((fields) => ({ fields })),
+                Effect.mapError(toIssueError("fields")),
+              ),
+      ),
+    );
+
   const create: IssueService["Service"]["create"] = (input) =>
     requireWritable(input, "create").pipe(
       Effect.flatMap((project) =>
@@ -884,7 +933,12 @@ const make = Effect.gen(function* () {
       Effect.flatMap((project) => {
         const { capabilities } = project.api;
         const wantsWords = input.title !== undefined || input.body !== undefined;
-        if (!wantsWords && input.labels === undefined && input.assignees === undefined) {
+        if (
+          !wantsWords &&
+          input.labels === undefined &&
+          input.assignees === undefined &&
+          !input.fields?.length
+        ) {
           return Effect.fail(
             new IssueOperationError({ operation: "update", detail: "Nothing to change." }),
           );
@@ -896,6 +950,8 @@ const make = Effect.gen(function* () {
           return Effect.fail(unsupported("update", "labels"));
         if (input.assignees !== undefined && !capabilities.assignees)
           return Effect.fail(unsupported("update", "assignees"));
+        if (input.fields?.length && project.api.listFields === undefined)
+          return Effect.fail(unsupported("update", "changing its fields"));
         return project.api
           .update({
             cwd: project.project.workspaceRoot,
@@ -906,6 +962,7 @@ const make = Effect.gen(function* () {
             body: input.body,
             labels: input.labels,
             assignees: input.assignees,
+            fields: input.fields,
           })
           .pipe(
             Effect.mapError(toIssueError("update")),
@@ -1161,6 +1218,7 @@ const make = Effect.gen(function* () {
     templates: traced("templates", templates),
     candidates: interactive(traced("candidates", candidates)),
     states: interactive(traced("states", states)),
+    fields: interactive(traced("fields", fields)),
     create: interactive(traced("create", create)),
     comment: interactive(traced("comment", comment)),
     update: interactive(traced("update", update)),

@@ -113,6 +113,7 @@
     "issueBoardColumns": { "value": {}, "locked": true },
     "issueBoardHiddenColumns": { "value": [], "locked": true },
     "issueBoardColumnColors": { "value": {}, "locked": true },
+    "issueFields": { "value": ["issuetype", "priority", "duedate"], "locked": true },
     "issueTemplate": { "value": "", "locked": true },
     "workspaceRole": { "value": "developer", "locked": true },
     "storageCleanup": {

@@ -14,6 +14,7 @@ const DESCRIPTOR: StandaloneIssueTrackerApi["standalone"] = {
   // Every company serves its own; the one this server reads is part of the saved credential.
   host: "jira-data-center",
   scopeNoun: "project",
+  choosesFields: true,
   credential: {
     label: "Personal access token",
     helpUrl: null,

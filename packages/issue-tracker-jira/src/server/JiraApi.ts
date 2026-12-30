@@ -20,6 +20,7 @@ import {
 import * as IssueTrackerHost from "@t3tools/source-control-core/server/IssueTrackerHost";
 
 import type { AdfNode } from "./adf.ts";
+import type { JiraField } from "./issueFields.ts";
 
 export const KIND = IssueTrackerKind.make("jira");
 const REQUEST_TIMEOUT = "30 seconds";
@@ -67,21 +68,50 @@ const IssueProject = Schema.Struct({
   projectTypeKey: Schema.optional(Schema.String),
 });
 
+/** What this site calls each field read, with `expand=names`. */
+export const FieldNames = Schema.optional(Schema.Record(Schema.String, Schema.String));
+
+export const FieldList = Schema.Array(
+  Schema.Struct({
+    id: Schema.String,
+    name: Schema.String,
+    custom: Schema.optional(Schema.Boolean),
+    schema: Schema.optional(
+      Schema.NullOr(Schema.Struct({ custom: Schema.optional(Schema.String) })),
+    ),
+    /** The one project a team-managed project's field belongs to. */
+    scope: Schema.optional(
+      Schema.NullOr(
+        Schema.Struct({
+          project: Schema.optional(Schema.NullOr(Schema.Struct({ id: Schema.String }))),
+        }),
+      ),
+    ),
+  }),
+);
+
 const Issue = Schema.Struct({
   id: Schema.String,
   key: Schema.String,
-  fields: Schema.Struct({
-    summary: Schema.String,
-    status: Status,
-    project: Schema.optional(IssueProject),
-    reporter: Schema.optional(Schema.NullOr(User)),
-    assignee: Schema.optional(Schema.NullOr(User)),
-    labels: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
-    created: Schema.String,
-    updated: Schema.String,
-    resolutiondate: Schema.optional(Schema.NullOr(Schema.String)),
-    description: Schema.optional(Schema.Unknown),
-  }),
+  /** Beside the fields every read names, the ones the project chose to show. */
+  fields: Schema.StructWithRest(
+    Schema.Struct({
+      summary: Schema.String,
+      status: Status,
+      project: Schema.optional(IssueProject),
+      reporter: Schema.optional(Schema.NullOr(User)),
+      assignee: Schema.optional(Schema.NullOr(User)),
+      labels: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+      created: Schema.String,
+      updated: Schema.String,
+      resolutiondate: Schema.optional(Schema.NullOr(Schema.String)),
+      description: Schema.optional(Schema.Unknown),
+    }),
+    [Schema.Record(Schema.String, Schema.Unknown)],
+  ),
+  names: FieldNames,
+  /** Read by `fieldEditors`, which skips what it does not know. */
+  editmeta: Schema.optional(Schema.Unknown),
   transitions: Schema.optional(Schema.Array(Transition)),
   changelog: Schema.optional(Schema.Struct({ histories: Schema.Array(History) })),
 });
@@ -192,12 +222,23 @@ export class JiraApi extends Context.Service<
       readonly jql: string;
       readonly limit: number;
       readonly pageToken?: string | undefined;
+      readonly fields?: ReadonlyArray<string> | undefined;
     }) => Effect.Effect<
-      { readonly issues: ReadonlyArray<JiraIssue>; readonly nextPageToken: string | null },
+      {
+        readonly issues: ReadonlyArray<JiraIssue>;
+        readonly nextPageToken: string | null;
+        readonly names?: Readonly<Record<string, string>> | undefined;
+      },
       IssueTrackerError
     >;
-    /** With the description, the transitions the account may make, and the change history. */
-    readonly getIssue: (key: string) => Effect.Effect<JiraIssue, IssueTrackerError>;
+    /**
+     * With the description, the transitions the account may make, and the change history. Asked for
+     * `fields`, also what this account may change them to.
+     */
+    readonly getIssue: (
+      key: string,
+      fields?: ReadonlyArray<string>,
+    ) => Effect.Effect<JiraIssue, IssueTrackerError>;
     /** Newest first, `startAt` counting from the newest. */
     readonly getComments: (input: {
       readonly key: string;
@@ -222,6 +263,10 @@ export class JiraApi extends Context.Service<
     readonly statuses: (
       project: string,
     ) => Effect.Effect<ReadonlyArray<JiraStatus>, IssueTrackerError>;
+    /** Every field the project's issues may hold. */
+    readonly fields: (
+      project: string,
+    ) => Effect.Effect<ReadonlyArray<JiraField>, IssueTrackerError>;
     readonly createIssue: (
       fields: Record<string, unknown>,
     ) => Effect.Effect<{ readonly key: string }, IssueTrackerError>;
@@ -394,6 +439,7 @@ export const make = Effect.gen(function* () {
       "search",
       Schema.Struct({
         issues: Schema.Array(Issue),
+        names: FieldNames,
         nextPageToken: Schema.optional(Schema.NullOr(Schema.String)),
       }),
       {
@@ -402,21 +448,20 @@ export const make = Effect.gen(function* () {
         body: {
           jql: input.jql,
           maxResults: input.limit,
-          fields: ISSUE_FIELDS,
+          fields: [...ISSUE_FIELDS, ...(input.fields ?? [])],
+          expand: "names",
           ...(input.pageToken === undefined ? {} : { nextPageToken: input.pageToken }),
         },
       },
-    ).pipe(
-      Effect.map((page) => ({ issues: page.issues, nextPageToken: page.nextPageToken ?? null })),
-    );
+    ).pipe(Effect.map((page) => ({ ...page, nextPageToken: page.nextPageToken ?? null })));
 
-  const getIssue: JiraApi["Service"]["getIssue"] = (key) =>
+  const getIssue: JiraApi["Service"]["getIssue"] = (key, fields = []) =>
     send("getIssue", Issue, {
       method: "GET",
       path: `/rest/api/3/issue/${encodeURIComponent(key)}`,
       query: {
-        fields: [...ISSUE_FIELDS, "description"].join(","),
-        expand: "transitions,changelog",
+        fields: [...ISSUE_FIELDS, "description", ...fields].join(","),
+        expand: `transitions,changelog,names${fields.length > 0 ? ",editmeta" : ""}`,
       },
     });
 
@@ -477,6 +522,16 @@ export const make = Effect.gen(function* () {
       method: "GET",
       path: `/rest/api/3/project/${encodeURIComponent(project)}/statuses`,
     }).pipe(Effect.map((types) => types.flatMap((type) => type.statuses)));
+
+  const fields: JiraApi["Service"]["fields"] = Effect.fn("JiraApi.fields")(function* (project) {
+    const all = yield* send("fields", FieldList, { method: "GET", path: "/rest/api/3/field" });
+    if (all.every((field) => field.scope?.project == null)) return all;
+    const { id } = yield* send("fields", Schema.Struct({ id: Schema.String }), {
+      method: "GET",
+      path: `/rest/api/3/project/${encodeURIComponent(project)}`,
+    });
+    return all.filter((field) => field.scope?.project == null || field.scope.project.id === id);
+  });
 
   const createIssue: JiraApi["Service"]["createIssue"] = (fields) =>
     send("createIssue", Schema.Struct({ key: Schema.String }), {
@@ -571,6 +626,7 @@ export const make = Effect.gen(function* () {
     permissions,
     issueTypes,
     statuses,
+    fields,
     createIssue,
     updateIssue,
     transition,

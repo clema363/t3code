@@ -19,7 +19,14 @@ import {
 import * as IssueTrackerHost from "@t3tools/source-control-core/server/IssueTrackerHost";
 
 import type { AdfNode } from "../server/adf.ts";
-import { JiraApi, StatusesByIssueType, type JiraIssue, type JiraUser } from "../server/JiraApi.ts";
+import {
+  FieldList,
+  FieldNames,
+  JiraApi,
+  StatusesByIssueType,
+  type JiraIssue,
+  type JiraUser,
+} from "../server/JiraApi.ts";
 import { adfToWiki, editableWikiToAdf, wikiToAdf } from "./wikiMarkup.ts";
 
 export const KIND = IssueTrackerKind.make("jira-data-center");
@@ -48,18 +55,24 @@ const Project = Schema.Struct({
 const Issue = Schema.Struct({
   id: Schema.String,
   key: Schema.String,
-  fields: Schema.Struct({
-    summary: Schema.String,
-    status: Status,
-    project: Schema.optional(Project),
-    reporter: Schema.optional(Schema.NullOr(User)),
-    assignee: Schema.optional(Schema.NullOr(User)),
-    labels: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
-    created: Schema.String,
-    updated: Schema.String,
-    resolutiondate: Schema.optional(Schema.NullOr(Schema.String)),
-    description: Schema.optional(Schema.NullOr(Schema.String)),
-  }),
+  fields: Schema.StructWithRest(
+    Schema.Struct({
+      summary: Schema.String,
+      status: Status,
+      project: Schema.optional(Project),
+      reporter: Schema.optional(Schema.NullOr(User)),
+      assignee: Schema.optional(Schema.NullOr(User)),
+      labels: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+      created: Schema.String,
+      updated: Schema.String,
+      resolutiondate: Schema.optional(Schema.NullOr(Schema.String)),
+      description: Schema.optional(Schema.NullOr(Schema.String)),
+    }),
+    [Schema.Record(Schema.String, Schema.Unknown)],
+  ),
+  names: FieldNames,
+  /** Read by `fieldEditors`, which skips what it does not know. */
+  editmeta: Schema.optional(Schema.Unknown),
   transitions: Schema.optional(
     Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, to: Status })),
   ),
@@ -370,28 +383,35 @@ export const make = Effect.gen(function* () {
       const startAt = /^\d+$/u.test(input.pageToken ?? "") ? Number(input.pageToken) : 0;
       const page = yield* send(
         "search",
-        Schema.Struct({ issues: Schema.Array(Issue), total: Schema.Number }),
+        Schema.Struct({ issues: Schema.Array(Issue), total: Schema.Number, names: FieldNames }),
         {
           method: "POST",
           path: "/rest/api/2/search",
-          body: { jql: input.jql, startAt, maxResults: input.limit, fields: ISSUE_FIELDS },
+          body: {
+            jql: input.jql,
+            startAt,
+            maxResults: input.limit,
+            fields: [...ISSUE_FIELDS, ...(input.fields ?? [])],
+            expand: ["names"],
+          },
         },
       );
       const read = startAt + page.issues.length;
       return {
         issues: page.issues.map(toIssue),
+        names: page.names,
         nextPageToken: page.issues.length > 0 && read < page.total ? String(read) : null,
       };
     },
   );
 
-  const getIssue: JiraApi["Service"]["getIssue"] = (key) =>
+  const getIssue: JiraApi["Service"]["getIssue"] = (key, fields = []) =>
     send("getIssue", Issue, {
       method: "GET",
       path: issuePath(key),
       query: {
-        fields: [...ISSUE_FIELDS, "description"].join(","),
-        expand: "transitions,changelog",
+        fields: [...ISSUE_FIELDS, "description", ...fields].join(","),
+        expand: `transitions,changelog,names${fields.length > 0 ? ",editmeta" : ""}`,
       },
     }).pipe(Effect.map(toIssue));
 
@@ -467,6 +487,9 @@ export const make = Effect.gen(function* () {
       method: "GET",
       path: `/rest/api/2/project/${encodeURIComponent(project)}/statuses`,
     }).pipe(Effect.map((types) => types.flatMap((type) => type.statuses)));
+
+  const fields: JiraApi["Service"]["fields"] = () =>
+    send("fields", FieldList, { method: "GET", path: "/rest/api/2/field" });
 
   const createIssue: JiraApi["Service"]["createIssue"] = (fields) =>
     send("createIssue", Schema.Struct({ key: Schema.String }), {
@@ -547,6 +570,7 @@ export const make = Effect.gen(function* () {
     permissions,
     issueTypes,
     statuses,
+    fields,
     createIssue,
     updateIssue,
     transition,

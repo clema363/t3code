@@ -67,6 +67,47 @@ export type IssueState = typeof IssueState.Type;
 export const IssueStateList = Schema.Struct({ states: Schema.Array(IssueState) });
 export type IssueStateList = typeof IssueStateList.Type;
 
+/** A tracker's own field by its id there, such as `priority` or `customfield_10016`. */
+export const IssueFieldId = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(64),
+  Schema.isPattern(/^[\w.-]+$/),
+);
+export type IssueFieldId = typeof IssueFieldId.Type;
+
+export const IssueField = Schema.Struct({ id: TrimmedNonEmptyString, name: TrimmedNonEmptyString });
+export type IssueField = typeof IssueField.Type;
+
+/** Every field a scope's issues can show. */
+export const IssueFieldList = Schema.Struct({ fields: Schema.Array(IssueField) });
+export type IssueFieldList = typeof IssueFieldList.Type;
+
+export const IssueFieldOption = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  label: TrimmedNonEmptyString,
+});
+export type IssueFieldOption = typeof IssueFieldOption.Type;
+
+/** How a field is changed. A write sends `values` back whole: option ids, or the one text. */
+export const IssueFieldEditor = Schema.Struct({
+  kind: Schema.Literals(["option", "options", "text", "number", "date"]),
+  values: Schema.Array(Schema.String),
+  /** What `option` and `options` choose from. */
+  options: Schema.Array(IssueFieldOption),
+  clearable: Schema.Boolean,
+});
+export type IssueFieldEditor = typeof IssueFieldEditor.Type;
+
+export const IssueFieldValue = Schema.Struct({
+  ...IssueField.fields,
+  /** A `date` value is an ISO date, with a time when the field has one. */
+  kind: Schema.Literals(["text", "number", "date"]),
+  /** Null when the issue leaves the field empty. */
+  value: Schema.NullOr(Schema.String),
+  /** Only on an issue's detail, for a field that can be changed from here. */
+  edit: Schema.optional(IssueFieldEditor),
+});
+export type IssueFieldValue = typeof IssueFieldValue.Type;
+
 /** The issue board's columns, left to right. */
 export const IssueBoardColumn = Schema.Literals([
   "backlog",
@@ -148,6 +189,8 @@ export const IssueSummary = Schema.Struct({
   assignees: Schema.Array(IssueActor),
   labels: Schema.Array(IssueLabel),
   commentCount: NonNegativeInt,
+  /** The tracker fields the project chose to show, for a tracker that has more than labels. */
+  fields: Schema.optional(Schema.Array(IssueFieldValue)),
 });
 export type IssueSummary = typeof IssueSummary.Type;
 
@@ -433,9 +476,19 @@ export const IssueCommentInput = Schema.Struct({
 });
 export type IssueCommentInput = typeof IssueCommentInput.Type;
 
+export const IssueFieldWrite = Schema.Struct({
+  id: IssueFieldId,
+  /** Option ids or labels, or the one text, number or ISO date. Empty clears the field. */
+  values: Schema.Array(TrimmedNonEmptyString.check(Schema.isMaxLength(1024))).check(
+    Schema.isMaxLength(100),
+  ),
+});
+export type IssueFieldWrite = typeof IssueFieldWrite.Type;
+
 /**
  * Rewrites the issue's own fields. Every field is optional and only the present ones are
- * written; `labels` and `assignees` are the whole set, which is how every tracker writes them.
+ * written; `labels`, `assignees` and a field's `values` are the whole set, which is how every
+ * tracker writes them.
  * The service refuses a request with nothing present.
  */
 export const IssueUpdateInput = Schema.Struct({
@@ -444,6 +497,8 @@ export const IssueUpdateInput = Schema.Struct({
   body: Schema.optional(IssueBody),
   labels: Schema.optional(Schema.Array(TrimmedNonEmptyString).check(Schema.isMaxLength(50))),
   assignees: Schema.optional(Schema.Array(TrimmedNonEmptyString).check(Schema.isMaxLength(25))),
+  /** Tracker fields, by the ids the detail's `fields` name. */
+  fields: Schema.optional(Schema.Array(IssueFieldWrite).check(Schema.isMaxLength(50))),
 });
 export type IssueUpdateInput = typeof IssueUpdateInput.Type;
 
@@ -646,6 +701,8 @@ export const StandaloneIssueTrackerDescriptor = Schema.Struct({
   host: TrimmedNonEmptyString,
   /** What the tracker calls its container, in the singular: "team" on Linear, "project" on Jira. */
   scopeNoun: TrimmedNonEmptyString,
+  /** Its issues have fields a project can choose to show; `issues.fields` lists them. */
+  choosesFields: Schema.optional(Schema.Boolean),
   credential: Schema.Struct({
     /** What the tracker calls the credential: "Personal API key", "API token". */
     label: TrimmedNonEmptyString,

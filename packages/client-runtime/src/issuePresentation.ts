@@ -1,6 +1,7 @@
 import type {
   IssueDetail,
   IssueEvent,
+  IssueFieldValue,
   IssueListEntry,
   ThreadIssueLink,
 } from "@t3tools/contracts/issue";
@@ -118,5 +119,24 @@ export function issueWriteAccess(detail: IssueDetail, canWrite: boolean, resolve
     states: may(true, detail.viewerPermissions.setState)
       ? detail.states.filter((state) => state.name !== detail.state.name)
       : [],
+  };
+}
+
+/** The field as it will read once `values` is written, shown until the tracker answers. */
+export function issueFieldAfterWrite(
+  field: IssueFieldValue,
+  values: ReadonlyArray<string>,
+): IssueFieldValue {
+  if (field.edit === undefined) return field;
+  const { kind, options } = field.edit;
+  const labels =
+    kind === "option" || kind === "options"
+      ? options.filter(({ id }) => values.includes(id)).map(({ label }) => label)
+      : values;
+  return {
+    ...field,
+    kind: kind === "number" || kind === "date" ? kind : "text",
+    value: labels.join(", ") || null,
+    edit: { ...field.edit, values },
   };
 }

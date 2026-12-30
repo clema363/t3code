@@ -3740,6 +3740,7 @@ const layerWsRpc = (
           [WS_METHODS.issuesTemplates]: (input) => issues.templates(input),
           [WS_METHODS.issuesCandidates]: (input) => issues.candidates(input),
           [WS_METHODS.issuesStates]: (input) => issues.states(input),
+          [WS_METHODS.issuesFields]: (input) => issues.fields(input),
           [WS_METHODS.issuesLinkedThreads]: (input) => threadIssues.linkedThreads(input),
           [WS_METHODS.issuesCreate]: (input) => issues.create(input),
           [WS_METHODS.issuesComment]: (input) => issues.comment(input),

@@ -13,6 +13,8 @@ import {
   type IssueCommentsPage,
   type IssueCreateResult,
   type IssueEvent,
+  type IssueField,
+  type IssueFieldWrite,
   type IssueInvolvement,
   type IssueListSort,
   type IssueLinkedPullRequest,
@@ -133,6 +135,8 @@ export interface IssueTrackerApi {
         readonly cursor?: string | undefined;
         /** Whether to re-read tracker metadata for a first page. */
         readonly refresh?: boolean | undefined;
+        /** Tracker fields to read into each row's `fields`; ignored without `listFields`. */
+        readonly fields?: ReadonlyArray<string> | undefined;
       },
   ) => Effect.Effect<TrackerIssuePage, IssueTrackerError>;
 
@@ -146,7 +150,10 @@ export interface IssueTrackerApi {
    * read may leave out reactions, events and permissions, which only the issue page uses.
    */
   readonly getIssue: (
-    input: IssueTarget & { readonly brief?: boolean },
+    input: IssueTarget & {
+      readonly brief?: boolean;
+      readonly fields?: ReadonlyArray<string> | undefined;
+    },
   ) => Effect.Effect<TrackerIssueDetail, IssueTrackerError>;
 
   /** Confirms an issue exists and names it for a thread link. */
@@ -179,7 +186,8 @@ export interface IssueTrackerApi {
 
   /**
    * Rewrites the present fields. Only called with a field the tracker declared it can write
-   * (`edit` for title and body, `labels`, `assignees`), and never with all of them absent.
+   * (`edit` for title and body, `labels`, `assignees`, `listFields` for `fields`), and never with
+   * all of them absent.
    */
   readonly update?: (
     input: IssueTarget & {
@@ -187,6 +195,7 @@ export interface IssueTrackerApi {
       readonly body?: string | undefined;
       readonly labels?: ReadonlyArray<string> | undefined;
       readonly assignees?: ReadonlyArray<string> | undefined;
+      readonly fields?: ReadonlyArray<IssueFieldWrite> | undefined;
     },
   ) => Effect.Effect<void, IssueTrackerError>;
 
@@ -224,6 +233,11 @@ export interface IssueTrackerApi {
   readonly listStates?: (
     input: IssueScopeTarget,
   ) => Effect.Effect<ReadonlyArray<IssueState>, IssueTrackerError>;
+
+  /** The fields a user can choose to see on the scope's issues, beyond those every tracker has. */
+  readonly listFields?: (
+    input: IssueScopeTarget,
+  ) => Effect.Effect<ReadonlyArray<IssueField>, IssueTrackerError>;
 }
 
 /** What a user saved to reach a standalone tracker: the secret, and the descriptor's fields. */

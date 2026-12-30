@@ -249,6 +249,7 @@ function makeService(input: {
   readonly trackers: ReadonlyArray<IssueTrackerApi>;
   readonly bindings?: Record<string, IssueTrackerProjectBinding>;
   readonly unreadableBindings?: boolean;
+  readonly settings?: Parameters<typeof ServerSettings.layerTest>[0];
 }) {
   return Effect.gen(function* () {
     const bindingsLayer = Layer.effect(
@@ -277,6 +278,7 @@ function makeService(input: {
       Layer.provide(
         Layer.mergeAll(
           bindingsLayer,
+          ServerSettings.layerTest(input.settings),
           Layer.succeed(
             IssueTrackerRegistry.IssueTrackerRegistry,
             IssueTrackerRegistry.fromTrackers(input.trackers),
@@ -297,6 +299,33 @@ function makeService(input: {
 }
 
 describe("IssueService", () => {
+  it.effect("asks the tracker for the fields each project chose", () =>
+    Effect.gen(function* () {
+      const asked: Array<readonly [string, ReadonlyArray<string> | undefined]> = [];
+      const service = yield* makeService({
+        projects: [
+          project({ id: "web", repository: "acme/web" }),
+          project({ id: "api", repository: "acme/api" }),
+        ],
+        settings: {
+          issueFields: ["priority"],
+          projectSettingsOverrides: { ["api" as ProjectId]: { issueFields: [] } },
+        },
+        trackers: [
+          fakeTracker({
+            listIssues: (input) =>
+              Effect.sync(() => {
+                asked.push([input.scope, input.fields]);
+                return { items: [], nextCursor: null };
+              }),
+          }),
+        ],
+      });
+      yield* service.list({ state: "open" });
+      expect(Object.fromEntries(asked)).toEqual({ "acme/web": ["priority"], "acme/api": [] });
+    }),
+  );
+
   it.effect("reads another repository on the same host but refuses to write to it", () =>
     Effect.gen(function* () {
       const writes: string[] = [];
