@@ -2,6 +2,7 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   ChartNoAxesColumnIcon,
+  Columns3Icon,
   SettingsIcon,
   GiftIcon,
 } from "lucide-react";
@@ -49,7 +50,6 @@ import {
 } from "../ui/sidebar";
 import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPreferences";
 import { ISSUE_BOARD_PREFERENCES, readIssueListPreferences } from "../issue/issueListPreferences";
-import { IssueGlyph } from "../issue/issuePresentation";
 import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
 import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 import { SidebarHostPressureWarning } from "./SidebarHostPressureWarning";
@@ -289,11 +289,11 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
       search: readPullRequestListPreferences(),
     });
   };
-  const handleIssuesClick = () => {
+  const handleBoardClick = () => {
     closeMobileSidebar();
     void navigate({
       to: "/issues",
-      search: readIssueListPreferences(readOnlyRole ? ISSUE_BOARD_PREFERENCES : undefined),
+      search: { ...readIssueListPreferences(), ...ISSUE_BOARD_PREFERENCES },
     });
   };
   const handleSettingsClick = () => {
@@ -356,9 +356,9 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           ) : null}
           {issuesSupported && !hiddenEntries.includes("issues") ? (
             <SidebarUtilityItem
-              icon={<IssueGlyph.issue />}
-              label={gt({ context: "sidebar link to the list of issues" })`Issues`}
-              onClick={handleIssuesClick}
+              icon={<Columns3Icon />}
+              label={gt`Kanban`}
+              onClick={handleBoardClick}
             />
           ) : null}
           {!hiddenEntries.includes("usage") ? (

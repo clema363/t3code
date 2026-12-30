@@ -26,10 +26,10 @@ describe("SidebarNavigationSettings", () => {
     await expect.element(trigger).toBeVisible();
     await userEvent.click(trigger);
 
-    const issuesItem = page.getByRole("menuitemcheckbox", { name: "Issues" });
-    await expect.element(issuesItem).toHaveAttribute("aria-checked", "true");
-    await userEvent.click(issuesItem);
-    await expect.element(issuesItem).toHaveAttribute("aria-checked", "false");
+    const kanbanItem = page.getByRole("menuitemcheckbox", { name: "Kanban" });
+    await expect.element(kanbanItem).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(kanbanItem);
+    await expect.element(kanbanItem).toHaveAttribute("aria-checked", "false");
 
     await expect
       .element(screen.getByRole("button", { name: "Navigation entries: 2 of 3 on" }))
