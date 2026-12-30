@@ -1348,6 +1348,7 @@ export const PROJECT_SCOPED_SERVER_SETTING_KEYS = [
   "responseStreamingMode",
   "speechProjectCustomWords",
   "issueBoardColumns",
+  "issueBoardHiddenColumns",
   "issueTemplate",
   "mcpServers",
   "disabledSkills",
@@ -1357,6 +1358,10 @@ export type ProjectScopedServerSettingKey = (typeof PROJECT_SCOPED_SERVER_SETTIN
 /** The board column of a tracker state, by the state's exact name. A state left out is placed by its name. */
 export const IssueBoardColumns = Schema.Record(TrimmedNonEmptyString, IssueBoardColumn);
 export type IssueBoardColumns = typeof IssueBoardColumns.Type;
+
+/** Board columns folded away for a project; their issues stay counted beside the board. */
+export const IssueBoardHiddenColumns = Schema.Array(IssueBoardColumn);
+export type IssueBoardHiddenColumns = typeof IssueBoardHiddenColumns.Type;
 
 /** In French, the language this fork's team writes its issues in. Agents translate the headings when asked to. */
 export const DEFAULT_ISSUE_TEMPLATE = `## Contexte
@@ -1413,6 +1418,7 @@ export const ProjectSettingsOverrides = Schema.Struct({
   responseStreamingMode: Schema.optionalKey(ResponseStreamingMode),
   speechProjectCustomWords: Schema.optionalKey(SpeechCustomWords),
   issueBoardColumns: Schema.optionalKey(IssueBoardColumns),
+  issueBoardHiddenColumns: Schema.optionalKey(IssueBoardHiddenColumns),
   issueTemplate: Schema.optionalKey(TrimmedString),
   providerInstances: Schema.optionalKey(
     Schema.Record(ProviderInstanceId, ProjectProviderInstanceOverride),
@@ -1662,6 +1668,9 @@ export const ServerSettings = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
   issueBoardColumns: IssueBoardColumns.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+  issueBoardHiddenColumns: IssueBoardHiddenColumns.pipe(
+    Schema.withDecodingDefault(Effect.succeed([])),
+  ),
   issueTemplate: TrimmedString.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_ISSUE_TEMPLATE)),
   ),
@@ -2465,6 +2474,7 @@ export const ServerSettingsPatch = Schema.Struct({
   defaultRuntimeMode: Schema.optionalKey(RuntimeMode),
   workspaceRole: Schema.optionalKey(Schema.NullOr(WorkspaceRole)),
   issueBoardColumns: Schema.optionalKey(IssueBoardColumns),
+  issueBoardHiddenColumns: Schema.optionalKey(IssueBoardHiddenColumns),
   issueTemplate: Schema.optionalKey(TrimmedString),
   fallbackModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   /** Replaces each project's override set; null removes it. Omitted providerInstances retains its stored value. */

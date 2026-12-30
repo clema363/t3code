@@ -13,6 +13,7 @@ const closed = (name: string, closeReason?: string): IssueState => ({
 describe("issue board", () => {
   it.each([
     [open("Backlog"), "backlog"],
+    [open("À affiner"), "spec"],
     [open("To Do"), "todo"],
     [open("À faire"), "todo"],
     [open("En cours"), "in-progress"],

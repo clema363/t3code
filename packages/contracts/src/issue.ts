@@ -70,6 +70,7 @@ export type IssueStateList = typeof IssueStateList.Type;
 /** The issue board's columns, left to right. */
 export const IssueBoardColumn = Schema.Literals([
   "backlog",
+  "spec",
   "todo",
   "in-progress",
   "review",

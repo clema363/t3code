@@ -1,9 +1,17 @@
-import type { IssueBoardColumn, IssueListEntry, IssueState } from "@t3tools/contracts/issue";
+import {
+  issueTrackerKey,
+  type groupIssues,
+  type HeldIssuePage,
+} from "@t3tools/client-runtime/issue-list";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { IssueBoardColumn, type IssueListEntry, type IssueState } from "@t3tools/contracts/issue";
 import type { IssueBoardColumns } from "@t3tools/contracts/settings";
 import { msg, type Msg } from "gt-react";
 
 export const ISSUE_BOARD_COLUMN_LABELS = {
   backlog: msg({ context: "issue board column" })`Backlog`,
+  spec: msg({ context: "issue board column" })`Spec`,
   todo: msg({ context: "issue board column" })`To do`,
   "in-progress": msg({ context: "issue board column" })`In progress`,
   review: msg({ context: "issue board column" })`Review`,
@@ -14,6 +22,24 @@ export const ISSUE_BOARD_COLUMN_LABELS = {
 /** Workflow names in English and French, as `normalized` spells them. */
 const COLUMN_BY_STATE_NAME = new Map<string, IssueBoardColumn>([
   ...["backlog", "triage", "icebox", "a trier"].map((name) => [name, "backlog"] as const),
+  ...[
+    "spec",
+    "specs",
+    "specification",
+    "specifications",
+    "in specification",
+    "refinement",
+    "in refinement",
+    "to refine",
+    "grooming",
+    "backlog refinement",
+    "backlog review",
+    "en specification",
+    "a specifier",
+    "affinage",
+    "en affinage",
+    "a affiner",
+  ].map((name) => [name, "spec"] as const),
   ...[
     "to do",
     "todo",
@@ -123,6 +149,7 @@ export function issueBoardCards<Entry extends Pick<IssueListEntry, "state" | "up
 ): Readonly<Record<IssueBoardColumn, ReadonlyArray<Entry>>> {
   const cards: Record<IssueBoardColumn, Entry[]> = {
     backlog: [],
+    spec: [],
     todo: [],
     "in-progress": [],
     review: [],
@@ -136,4 +163,62 @@ export function issueBoardCards<Entry extends Pick<IssueListEntry, "state" | "up
     ].push(row);
   }
   return cards;
+}
+
+type IssueGroup = ReturnType<typeof groupIssues>[number];
+
+export interface IssueProjectBoard {
+  readonly key: string;
+  readonly project: EnvironmentProject;
+  readonly group: IssueGroup;
+  /** The listing cursors that carry this project's scopes on. */
+  readonly cursorKeys: ReadonlySet<string>;
+}
+
+/** One board per project and tracker: two projects' workflows never share a set of columns. */
+export function issueProjectBoards(
+  groups: ReadonlyArray<IssueGroup>,
+  held: ReadonlyMap<EnvironmentId, HeldIssuePage>,
+  projects: ReadonlyArray<EnvironmentProject>,
+): ReadonlyArray<IssueProjectBoard> {
+  const boards = groups.flatMap((group) => {
+    const host = group.tracker.host;
+    return projects.flatMap((project): ReadonlyArray<IssueProjectBoard> => {
+      const page = held.get(project.environmentId);
+      const scopes = (page?.answer.scopes ?? []).filter(
+        (scope) =>
+          scope.projectId === project.id &&
+          issueTrackerKey({ tracker: scope.tracker, host: scope.host ?? host }) ===
+            issueTrackerKey(group.tracker),
+      );
+      const rows = group.rows.filter(
+        (row) => row.projectId === project.id && row.environmentId === project.environmentId,
+      );
+      if (scopes.length === 0 && rows.length === 0) return [];
+      const cursorKeys = new Set(
+        [...scopes, ...rows].map(({ scope }) => `${host} ${scope}`.toLowerCase()),
+      );
+      const more = Object.keys(page?.nextCursors ?? {}).some((key) =>
+        cursorKeys.has(key.toLowerCase()),
+      );
+      return [
+        {
+          key: `${project.environmentId} ${project.id} ${issueTrackerKey(group.tracker)}`,
+          project,
+          group: {
+            tracker: group.tracker,
+            rows,
+            errors: group.errors.filter(
+              (error) =>
+                error.environmentId === project.environmentId &&
+                error.projectTitle === project.title,
+            ),
+            more: more ? [project.environmentId] : [],
+          },
+          cursorKeys,
+        },
+      ];
+    });
+  });
+  return boards.sort((a, b) => a.project.title.localeCompare(b.project.title));
 }

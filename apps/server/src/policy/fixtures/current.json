@@ -111,6 +111,7 @@
     "speechPostProcessingModelSelection": { "value": null, "locked": true },
     "speechProjectCustomWords": { "value": [], "locked": true },
     "issueBoardColumns": { "value": {}, "locked": true },
+    "issueBoardHiddenColumns": { "value": [], "locked": true },
     "issueTemplate": { "value": "", "locked": true },
     "workspaceRole": { "value": "developer", "locked": true },
     "storageCleanup": {
