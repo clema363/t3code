@@ -15,6 +15,7 @@ import {
   noIssuePicks,
 } from "@t3tools/client-runtime/issue-selection";
 import { isSelected, toggleSelection } from "@t3tools/client-runtime/pull-request-selection";
+import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { executeAtomQuery, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
@@ -371,11 +372,13 @@ function LinkedPullRequestRow({
   link,
   scope,
   onSelect,
+  openLink,
 }: {
   link: IssueLinkedPullRequest;
   /** The issue's own repository, left off a pull request that lives in it. */
   scope: string;
   onSelect: (() => void) | null;
+  openLink: ReturnType<typeof useOpenLink>;
 }) {
   const body = (
     <>
@@ -409,7 +412,16 @@ function LinkedPullRequestRow({
       {body}
     </button>
   ) : (
-    <a href={link.url} target="_blank" rel="noopener noreferrer" className={className}>
+    <a
+      href={link.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={className}
+      onClick={(event) => {
+        event.preventDefault();
+        void openLink(link.url, { event }).catch(console.error);
+      }}
+    >
       {body}
     </a>
   );
@@ -420,11 +432,13 @@ function IssueEventText({
   event,
   sentence,
   onOpen,
+  openLink,
 }: {
   event: IssueEvent;
   sentence: string;
-  /** Opens the source beside this issue, and says whether it did; if not, the link goes to the host. */
+  /** Opens the source beside this issue, and says whether it did; if not, `openLink` takes it. */
   onOpen: (source: IssueEventReference) => boolean;
+  openLink: ReturnType<typeof useOpenLink>;
 }) {
   const source = event.reference;
   const at = event.detail === null ? -1 : sentence.indexOf(event.detail);
@@ -438,7 +452,10 @@ function IssueEventText({
         onPointerEnter={source.kind === "pull-request" ? preloadPullRequestDetailPanel : undefined}
         onFocus={source.kind === "pull-request" ? preloadPullRequestDetailPanel : undefined}
         onClick={(click) => {
-          if (!click.metaKey && !click.ctrlKey && onOpen(source)) click.preventDefault();
+          click.preventDefault();
+          const modified = click.metaKey || click.ctrlKey || click.shiftKey || click.altKey;
+          if (!modified && onOpen(source)) return;
+          void openLink(source.url, { event: click }).catch(console.error);
         }}
       >
         {event.detail}
@@ -491,7 +508,7 @@ export function IssueDetailPanel({
   const update = useAtomCommand(issueEnvironment.update, { reportFailure: false });
   const setState = useAtomCommand(issueEnvironment.setState, { reportFailure: false });
   const openLink = useOpenLink(threadRef);
-  const [editing, setEditing] = useState<"title" | "body" | null>(null);
+  const [editing, setEditing] = useState<{ readonly field: "title" | "body" } | null>(null);
   const [titleDraft, setTitleDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [changingState, setChangingState] = useState(false);
@@ -545,7 +562,7 @@ export function IssueDetailPanel({
         />
       );
     }
-    return <IssueDetailGhost seed={listEntry} />;
+    return <IssueDetailGhost seed={listEntry} openLink={openLink} />;
   }
 
   const markdownContext = {
@@ -623,6 +640,7 @@ export function IssueDetailPanel({
   };
 
   const save = async (patch: { title?: string; body?: string }) => {
+    const titleForm = titleFormRef.current;
     setSaving(true);
     const result = await update({ environmentId, input: { ...reference, ...patch } });
     setSaving(false);
@@ -638,11 +656,20 @@ export function IssueDetailPanel({
       return;
     }
     refreshIssueLists(environmentId);
+    // A title editor reopened during the save started from the title it replaced.
+    const savedTitle = patch.title;
+    if (savedTitle !== undefined) {
+      setTitleDraft((current) => (current === detail.title ? savedTitle : current));
+    }
     // The disabled input drops focus to body while saving; don't steal it if the user moved on.
     const active = document.activeElement;
-    const focusHeld = active === document.body || titleFormRef.current?.contains(active) === true;
-    if (patch.title !== undefined && focusHeld) cancelEditing("title");
-    else setEditing(null);
+    const focusHeld = active === document.body || titleForm?.contains(active) === true;
+    if (titleForm !== null && titleFormRef.current === titleForm && focusHeld) {
+      cancelEditing("title");
+    } else {
+      // Every opening is a new object, so an editor opened during the save stays open.
+      setEditing((current) => (current === editing ? null : current));
+    }
   };
 
   const moveTo = async (state: string) => {
@@ -800,7 +827,7 @@ export function IssueDetailPanel({
             </div>
           ) : null}
 
-          {editing === "title" ? (
+          {editing?.field === "title" ? (
             <form
               ref={titleFormRef}
               className="mt-1 flex items-center gap-2"
@@ -853,7 +880,7 @@ export function IssueDetailPanel({
                   aria-label={gt`Edit title`}
                   onClick={() => {
                     setTitleDraft(detail.title);
-                    setEditing("title");
+                    setEditing({ field: "title" });
                   }}
                 />
               ) : null}
@@ -890,19 +917,19 @@ export function IssueDetailPanel({
           title={gt`Description`}
           keepMounted
           actions={
-            canEdit && editing !== "body" ? (
+            canEdit && editing?.field !== "body" ? (
               <PullRequestEditButton
                 ref={editDescriptionButtonRef}
                 className="opacity-100"
                 aria-label={gt`Edit description`}
-                onClick={() => setEditing("body")}
+                onClick={() => setEditing({ field: "body" })}
               />
             ) : null
           }
         >
           <div className="flex flex-col gap-2">
             <PullRequestMarkdownContext value={markdownContext}>
-              {editing === "body" ? (
+              {editing?.field === "body" ? (
                 <PullRequestMarkdownEditor
                   value={detail.body}
                   cwd={cwd}
@@ -1024,8 +1051,10 @@ export function IssueDetailPanel({
                   key={`${link.repository}#${link.number}`}
                   link={link}
                   scope={detail.scope}
+                  openLink={openLink}
                   onSelect={
-                    onSelectPullRequest
+                    // Only a git host's tracker shares its host with the change request it links.
+                    onSelectPullRequest && sourceControlClients.find(reference.tracker)
                       ? () =>
                           onSelectPullRequest({
                             projectId: reference.projectId,
@@ -1137,6 +1166,7 @@ export function IssueDetailPanel({
                     event={item.event}
                     sentence={issueEventSentence(item.event, messages)}
                     onOpen={openEventSource}
+                    openLink={openLink}
                   />
                   <span>
                     <RelativeTime timestamp={item.event.createdAt} />
