@@ -13,15 +13,6 @@ Configure the default for new threads in **Settings → Threads → New threads 
 
 Permission modes never stop an agent from asking clarifying questions. Subagent approval requests appear in the parent conversation with the subagent's name so you can approve without switching threads.
 
-## Team roles
-
-On first launch, T3 Code asks for your role. Change it anytime in **Settings → General → Role**.
-
-- **Product Owner** and **Business Analyst** work on issues and only read the code. Threads run with Claude or Codex, always in **Supervised**, and nothing can approve a file change. The terminal, commits, and pull request changes are off. You can still clone a project, pull its latest changes, and create, edit, or comment on issues. Agents ask before they change an issue. T3 Code opens on the [issue board](./source-control.md#issues) instead of a new thread.
-- **Tech Lead** and **Developer** have every tool.
-
-A role prevents mistakes; it is not access control, since anyone using the app can change it. To enforce read-only code, also give those people read-only access to the Git repository.
-
 ## Remembering T3 Code tool approvals
 
 When Codex asks to run a built-in T3 Code tool, such as starting a delegate, choose **Always allow in this project** to remember your approval for that tool and Codex instance. New threads in the same project use the saved approval.

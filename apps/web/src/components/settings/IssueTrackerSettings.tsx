@@ -33,7 +33,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { JiraIcon, LinearIcon } from "../Icons";
 import type { SidebarProjectGroupMember } from "../../sidebarProjectGrouping";
 import { cn } from "~/lib/utils";
-import { projectIconSwatchClassName } from "../../projectIconColors";
+import { PROJECT_ICON_COLORS } from "../../projectIconColors";
 import {
   DEFAULT_ISSUE_BOARD_COLUMN_COLORS,
   ISSUE_BOARD_COLUMN_LABELS,
@@ -750,7 +750,8 @@ function ColumnColorsRow({
                   aria-hidden
                   className={cn(
                     "size-2.5 rounded-full",
-                    projectIconSwatchClassName(colors[column]),
+                    PROJECT_ICON_COLORS.find(({ value }) => value === colors[column])
+                      ?.swatchClassName,
                   )}
                 />
                 {label}
