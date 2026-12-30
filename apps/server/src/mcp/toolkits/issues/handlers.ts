@@ -248,6 +248,19 @@ const make = Effect.gen(function* () {
           author: detail.author?.login ?? null,
           assignees: detail.assignees.map((actor) => actor.login),
           labels: detail.labels.map((label) => label.name),
+          ...(detail.fields === undefined
+            ? {}
+            : {
+                fields: detail.fields.map(({ id, name, value, edit }) => ({
+                  id,
+                  name,
+                  value,
+                  editable: edit !== undefined,
+                  ...(edit?.options.length
+                    ? { options: edit.options.map((option) => option.label) }
+                    : {}),
+                })),
+              }),
           createdAt: detail.createdAt,
           updatedAt: detail.updatedAt,
           closedAt: detail.closedAt,
@@ -301,7 +314,12 @@ const make = Effect.gen(function* () {
     update_issue: McpToolAccess.writesWithCapability((input) =>
       Effect.gen(function* () {
         const target = yield* resolveTarget(input);
-        yield* issues.update({ ...refOf(target), title: input.title, body: input.body });
+        yield* issues.update({
+          ...refOf(target),
+          title: input.title,
+          body: input.body,
+          fields: input.fields,
+        });
         return identityOf(target);
       }),
     ),

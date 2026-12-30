@@ -30,6 +30,17 @@ export function issueWriteApprovalPrompt(tool: string, args: unknown): string | 
     const value = Predicate.hasProperty(args, key) ? args[key] : undefined;
     return Array.isArray(value) && value.length > 0 ? `${key}: ${value.join(", ")}` : undefined;
   };
+  const fields = () => {
+    const writes = Predicate.hasProperty(args, "fields") ? args["fields"] : undefined;
+    if (!Array.isArray(writes) || writes.length === 0) return undefined;
+    return writes
+      .map((write: unknown) => {
+        const id = Predicate.hasProperty(write, "id") ? String(write.id) : "?";
+        const values = Predicate.hasProperty(write, "values") ? write.values : undefined;
+        return `${id}: ${Array.isArray(values) && values.length > 0 ? values.join(", ") : "(empty)"}`;
+      })
+      .join("\n");
+  };
   const projectId = text("projectId");
   return [
     heading({
@@ -43,6 +54,7 @@ export function issueWriteApprovalPrompt(tool: string, args: unknown): string | 
     text("body"),
     names("labels"),
     names("assignees"),
+    fields(),
   ]
     .filter((part) => part !== undefined)
     .join("\n\n");

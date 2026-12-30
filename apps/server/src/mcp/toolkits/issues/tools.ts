@@ -2,6 +2,7 @@ import { ProjectId, ThreadId, TrimmedNonEmptyString } from "@t3tools/contracts/b
 import {
   IssueCapabilities,
   IssueCommentAudience,
+  IssueFieldWrite,
   IssueListState,
   IssueOperationError,
   IssueState,
@@ -174,6 +175,18 @@ export const ReadIssueResult = Schema.Struct({
   author: Schema.NullOr(Schema.String),
   assignees: Schema.Array(Schema.String),
   labels: Schema.Array(Schema.String),
+  fields: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        name: Schema.String,
+        value: Schema.NullOr(Schema.String),
+        editable: Schema.Boolean,
+        /** What an editable field chooses from. */
+        options: Schema.optional(Schema.Array(Schema.String)),
+      }),
+    ),
+  ),
   createdAt: Schema.String,
   updatedAt: Schema.String,
   closedAt: Schema.NullOr(Schema.String),
@@ -330,11 +343,17 @@ const CreateIssueTool = Tool.make("create_issue", {
 
 const UpdateIssueTool = Tool.make("update_issue", {
   description:
-    "Change an issue's title or description. body replaces the whole description, so read_issue first and keep what still holds.",
+    "Change an issue's title, description or tracker fields such as priority. body replaces the whole description, so read_issue first and keep what still holds.",
   parameters: Schema.Struct({
     ...IssueTargetInput.fields,
     title: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(1024))),
     body: Schema.optional(Schema.String.check(Schema.isMaxLength(65_536))),
+    fields: Schema.optional(
+      Schema.Array(IssueFieldWrite).check(Schema.isMaxLength(50)).annotate({
+        description:
+          "Fields read_issue lists as editable, by id. values is the whole new value: names from its options, a number, or a YYYY-MM-DD date. An empty list clears the field.",
+      }),
+    ),
   }),
   success: IssueWriteResult,
   failure: IssueToolError,
