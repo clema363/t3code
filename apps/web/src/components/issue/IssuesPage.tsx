@@ -38,6 +38,7 @@ import {
   UserCheckIcon,
   UsersIcon,
 } from "lucide-react";
+import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
 import {
@@ -53,6 +54,8 @@ import {
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { IssueBoard } from "~/components/issue/IssueBoard";
 import { IssueDetailPanel } from "~/components/issue/IssueDetailPanel";
+import { IssueBoardSettingsLink } from "~/components/issue/IssueBoardSettingsLink";
+import { issueProjectBoards } from "~/components/issue/issueBoard.logic";
 import { IssueRow, type IssueRowTarget } from "~/components/issue/IssueRow";
 import {
   issuePanelReference,
@@ -87,6 +90,7 @@ import { WorkspacePageContainer } from "~/components/WorkspacePageContainer";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { PanelLayoutControls } from "~/components/chat/PanelLayoutControls";
 import { Button } from "~/components/ui/button";
+import { ScrollArea } from "~/components/ui/scroll-area";
 import { Separator } from "~/components/ui/separator";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import {
@@ -101,8 +105,10 @@ import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "~/c
 import { SidebarInset } from "~/components/ui/sidebar";
 import { isCommandPaletteOpen } from "~/commandPaletteBus";
 import { isElectron } from "~/env";
+import { cn } from "~/lib/utils";
 import { useActiveCopyReferenceReader } from "~/hooks/useActiveCopyReferenceTarget";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
+import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { copyActiveReference } from "~/lib/copyThreadReference";
 import { resolveShortcutCommand, shortcutLabelForCommand } from "~/keybindings";
 import { isRightPanelShortcutBlockedByContextMenu } from "~/shortcuts/rightPanelShortcuts";
@@ -162,6 +168,9 @@ const SORT_OPTIONS = [
   },
 ] as const satisfies ReadonlyArray<Unresolved<PullRequestFilterOption<IssueListSort>>>;
 
+const BOARD_PROJECT_KEY = "t3code:issue-board-project";
+/** Past this many projects the board's tabs become a menu. */
+const MAX_BOARD_TABS = 4;
 const PAGE_SIZE = 50;
 const BOARD_PAGE_SIZE = 100;
 const EMPTY_SET: ReadonlySet<string> = new Set();
@@ -333,9 +342,17 @@ export function IssuesPage() {
   });
   const [loadingMore, setLoadingMore] = useState<string | null>(null);
   // One tracker group's button carries on that tracker's scopes only.
-  const loadMore = async (environmentId: EnvironmentId, host: string) => {
+  const loadMore = async (
+    environmentId: EnvironmentId,
+    host: string,
+    only?: ReadonlySet<string>,
+  ) => {
     const page = held.get(environmentId);
-    const cursors = page ? issueCursorsForHost(page.nextCursors, host) : {};
+    const cursors = Object.fromEntries(
+      Object.entries(page ? issueCursorsForHost(page.nextCursors, host) : {}).filter(
+        ([key]) => only?.has(key.toLowerCase()) ?? true,
+      ),
+    );
     if (!page || page.rereading || Object.keys(cursors).length === 0 || loadingMore !== null)
       return;
     setLoadingMore(`${environmentId} ${host}`);
@@ -393,6 +410,19 @@ export function IssuesPage() {
         )
       : held;
   const groups = groupIssues(shown, debouncedQuery, projects, search.order ?? "updated");
+  const isBoard = search.view === "board";
+  const boards = isBoard ? issueProjectBoards(groups, shown, projects) : [];
+  const [chosenBoard, setChosenBoard] = useLocalStorage(BOARD_PROJECT_KEY, "", Schema.String);
+  const board =
+    boards.find((each) => each.key === chosenBoard) ??
+    boards.find((each) => each.group.rows.length > 0) ??
+    boards[0];
+  const visibleGroups = board ? [board.group] : groups;
+  const boardOptions = boards.map(({ key, project, group }) => ({
+    value: key,
+    label: project.title,
+    Icon: issueTrackerPresentation(group.tracker.tracker).Icon,
+  }));
   const filterScopes = issueFilterScopes(
     shown,
     projects.filter((project) => !hiddenProjects.has(pullRequestProjectKey(project))),
@@ -671,7 +701,7 @@ export function IssuesPage() {
       </EmptyHeader>
     </Empty>
   ) : (
-    <div className="flex flex-col gap-6">
+    <div className={cn("flex flex-col gap-6", board && "min-h-0 flex-1")}>
       {list.error ? (
         <div className="flex items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-surface px-3 py-2 text-xs">
           <span>
@@ -684,12 +714,20 @@ export function IssuesPage() {
           </Button>
         </div>
       ) : null}
-      {groups.map((group) => {
+      {visibleGroups.map((group) => {
         const presentation = issueTrackerPresentation(group.tracker.tracker);
         const showScope = new Set(group.rows.map((row) => row.scope.toLowerCase())).size > 1;
         return (
-          <section key={issueTrackerKey(group.tracker)} className="flex flex-col gap-1">
-            <h2 className="flex min-w-0 items-center gap-1.5 whitespace-nowrap px-3 text-xs font-medium text-muted-foreground">
+          <section
+            key={issueTrackerKey(group.tracker)}
+            className={cn("flex flex-col gap-1", board && "min-h-0 flex-1")}
+          >
+            <h2
+              className={cn(
+                "flex min-w-0 items-center gap-1.5 whitespace-nowrap px-3 text-xs font-medium text-muted-foreground",
+                board && "sr-only",
+              )}
+            >
               <presentation.Icon aria-hidden className="size-3.5 shrink-0" />
               <span className="shrink-0">{presentation.providerName}</span>
               <span className="min-w-0 truncate font-normal">
@@ -732,6 +770,7 @@ export function IssuesPage() {
             ) : null}
             {search.view === "board" && group.rows.length > 0 ? (
               <IssueBoard
+                key={board?.key}
                 rows={group.rows}
                 selected={panelListEntry}
                 partial={group.more.length > 0}
@@ -769,7 +808,9 @@ export function IssuesPage() {
                     variant="ghost-muted"
                     className="self-start"
                     disabled={loadingMore !== null}
-                    onClick={() => void loadMore(environmentId, group.tracker.host)}
+                    onClick={() =>
+                      void loadMore(environmentId, group.tracker.host, board?.cursorKeys)
+                    }
                   >
                     {loadingMore === `${environmentId} ${group.tracker.host}` ? (
                       <T>Loading…</T>
@@ -803,10 +844,34 @@ export function IssuesPage() {
             <WorkspaceBreadcrumb ariaLabel={gt`Issues breadcrumb`}>
               <WorkspaceBreadcrumbItem current>
                 <h1 className="truncate">
-                  <T context="page title, list of issues">Issues</T>
+                  {isBoard ? gt`Kanban` : <T context="page title, list of issues">Issues</T>}
                 </h1>
               </WorkspaceBreadcrumbItem>
             </WorkspaceBreadcrumb>
+            {board && boards.length > MAX_BOARD_TABS ? (
+              <FilterMenu
+                label={gt`Project`}
+                value={board.key}
+                options={boardOptions}
+                onChange={setChosenBoard}
+              />
+            ) : board && boards.length > 1 ? (
+              <ToggleGroup
+                aria-label={gt`Project`}
+                className="min-w-0"
+                value={[board.key]}
+                onValueChange={([next]) => {
+                  if (next !== undefined) setChosenBoard(next);
+                }}
+              >
+                {boardOptions.map(({ value, label, Icon }) => (
+                  <Toggle key={value} value={value} className="min-w-0">
+                    <Icon aria-hidden />
+                    <span className="truncate">{label}</span>
+                  </Toggle>
+                ))}
+              </ToggleGroup>
+            ) : null}
             <div className="min-w-0 flex-1" />
             <div
               className="flex items-center gap-1 [-webkit-app-region:no-drag]"
@@ -832,8 +897,8 @@ export function IssuesPage() {
             </div>
           </WorkspacePageHeader>
 
-          <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
-            <WorkspacePageContainer width="expanded" className="min-h-full gap-4">
+          <div className="min-h-0 flex-1 overflow-hidden">
+            <WorkspacePageContainer className="h-full max-w-none gap-3 px-4 pt-1 pb-3 sm:px-4">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="min-w-0 basis-full @lg/issue-list:min-w-48 @lg/issue-list:basis-0 @lg/issue-list:flex-1">
                   <PullRequestSearchInput
@@ -909,7 +974,7 @@ export function IssuesPage() {
                     })
                   }
                 />
-                {hostOptions.length > 1 ? (
+                {hostOptions.length > 1 && (!isBoard || search.host) ? (
                   <FilterMenu
                     label={gt`Filter by tracker`}
                     value={search.host ?? ""}
@@ -917,6 +982,7 @@ export function IssuesPage() {
                     onChange={(host) => updateSearch({ host: host || undefined })}
                   />
                 ) : null}
+                {board ? <IssueBoardSettingsLink project={board.project} /> : null}
                 <Button
                   size="icon"
                   variant="outline"
@@ -927,7 +993,13 @@ export function IssuesPage() {
                   <RefreshIcon size="md" refreshing={list.isPending} />
                 </Button>
               </div>
-              {listBody}
+              {board ? (
+                listBody
+              ) : (
+                <ScrollArea className="flex-1" scrollFade observeContent focusRing={false}>
+                  {listBody}
+                </ScrollArea>
+              )}
             </WorkspacePageContainer>
           </div>
         </div>
