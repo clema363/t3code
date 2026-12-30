@@ -768,16 +768,18 @@ export function IssuesPage() {
                 )}
               </p>
             ) : null}
-            {search.view === "board" && group.rows.length > 0 ? (
+            {board && group.rows.length > 0 ? (
               <IssueBoard
-                key={board?.key}
+                key={board.key}
+                environmentId={board.project.environmentId}
+                projectId={board.project.id}
                 rows={group.rows}
                 selected={panelListEntry}
                 partial={group.more.length > 0}
                 onSelect={selectEntry}
               />
             ) : null}
-            {(search.view === "board" ? [] : group.rows).map((row, index) => {
+            {(board ? [] : group.rows).map((row, index) => {
               return (
                 <Fragment key={`${row.environmentId}:${issueEntryKey(row)}`}>
                   {index > 0 ? <Separator /> : null}

@@ -158,7 +158,7 @@ export interface IssueBoardMove {
 export function issueBoardCards<Entry extends Pick<IssueListEntry, "state" | "updatedAt" | "url">>(
   rows: ReadonlyArray<Entry>,
   moves: ReadonlyMap<string, IssueBoardMove>,
-  chosenFor: (row: Entry) => IssueBoardColumns | undefined = () => undefined,
+  chosen?: IssueBoardColumns,
 ): Readonly<Record<IssueBoardColumn, ReadonlyArray<Entry>>> {
   const cards: Record<IssueBoardColumn, Entry[]> = {
     backlog: [],
@@ -172,7 +172,7 @@ export function issueBoardCards<Entry extends Pick<IssueListEntry, "state" | "up
   for (const row of rows) {
     const move = moves.get(row.url);
     cards[
-      move?.updatedAt === row.updatedAt ? move.column : issueBoardColumn(row.state, chosenFor(row))
+      move?.updatedAt === row.updatedAt ? move.column : issueBoardColumn(row.state, chosen)
     ].push(row);
   }
   return cards;
