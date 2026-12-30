@@ -13,19 +13,19 @@ import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime"
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon, ExternalLinkIcon, PlusIcon, XIcon } from "lucide-react";
-import { Fragment, useState, type ElementType } from "react";
+import { Fragment, useRef, useState, type ElementType } from "react";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   IssueBoardColumn,
+  type IssueField,
   type IssueState,
   type IssueTrackerConnection,
   type IssueTrackerConnectionList,
 } from "@t3tools/contracts/issue";
-import type { ServerSettings } from "@t3tools/contracts/settings";
-import { clearProjectSettingsOverrides } from "@t3tools/shared/projectSettings";
+import { ISSUE_FIELDS_MAX } from "@t3tools/contracts/settings";
 
-import { useUpdateEnvironmentSettings } from "../../hooks/useSettings";
 import { issueEnvironment } from "../../state/issues";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useEnvironmentQuery } from "../../state/query";
 import { issueTrackerEnvironment } from "../../state/issueTrackers";
 import { useProjects, useServerConfigs } from "../../state/entities";
@@ -39,11 +39,21 @@ import {
   ISSUE_BOARD_COLUMN_LABELS,
   issueBoardColumn,
 } from "../issue/issueBoard.logic";
+import { useProjectIssueSetting } from "../issue/useProjectIssueSetting";
 
 import { Badge } from "../ui/badge";
 import { CheckboxMark } from "../ui/checkbox";
 import { Button, InlineButton } from "../ui/button";
 import { Collapsible, CollapsibleContent } from "../ui/collapsible";
+import {
+  Combobox,
+  ComboboxEmpty,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxPopup,
+  ComboboxSearchInput,
+  ComboboxTrigger,
+} from "../ui/combobox";
 import { Input } from "../ui/input";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -481,6 +491,14 @@ function ProjectBindings({
                 scope={scope}
               />
             ))}
+            {onlyProjectId !== undefined && tracker.choosesFields && value[0] !== undefined ? (
+              <IssueFieldsRow
+                environmentId={environmentId}
+                projectId={project.id}
+                tracker={tracker}
+                scope={value[0]}
+              />
+            ) : null}
           </Fragment>
         );
       })}
@@ -488,31 +506,106 @@ function ProjectBindings({
   );
 }
 
-/** One project's own value of an issue setting; `null` goes back to the environment's. */
-function useProjectIssueSetting<
-  Key extends
-    | "issueBoardColumns"
-    | "issueBoardHiddenColumns"
-    | "issueBoardColumnColors"
-    | "issueTemplate",
->(environmentId: EnvironmentId, projectId: ProjectId, key: Key) {
-  const settings = useServerConfigs().get(environmentId)?.settings;
-  const update = useUpdateEnvironmentSettings(environmentId);
-  if (settings === undefined) return null;
-  const overrides = settings.projectSettingsOverrides[projectId];
-  return {
-    value: (overrides?.[key] ?? settings[key]) as ServerSettings[Key],
-    inherited: settings[key],
-    save: (next: ServerSettings[Key] | null) =>
-      update({
-        projectSettingsOverrides: {
-          [projectId]:
-            next === null
-              ? clearProjectSettingsOverrides(settings, projectId, [key])
-              : { ...overrides, [key]: next },
-        },
-      }),
-  };
+/** The tracker's own fields this project shows on its issues. */
+function IssueFieldsRow({
+  environmentId,
+  projectId,
+  tracker,
+  scope,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId;
+  readonly tracker: IssueTrackerConnection;
+  readonly scope: string;
+}) {
+  const gt = useGT();
+  const anchor = useRef<HTMLButtonElement>(null);
+  const chosen = useProjectIssueSetting(environmentId, projectId, "issueFields");
+  const query = useEnvironmentQuery(
+    issueEnvironment.fields({
+      environmentId,
+      input: { projectId, tracker: tracker.tracker, host: tracker.host, scope },
+    }),
+  );
+  if (chosen === null) return null;
+  const save = (next: ReadonlyArray<string> | null) =>
+    chosen.save(next, () => issueEnvironment.fieldsChosen(appAtomRegistry, environmentId));
+  const fields = query.data?.fields ?? [];
+  const names = chosen.value.flatMap((id) => fields.find((field) => field.id === id)?.name ?? []);
+  return (
+    <SettingsRow
+      title={gt`${{ tracker: tracker.displayName }} fields to show`}
+      description={gt`Shown on each issue of this project, on the Kanban, in the list and in the open issue.`}
+      resetAction={
+        chosen.value === chosen.inherited ? null : (
+          <SettingResetButton
+            ariaLabel={gt`Reset the fields to show to default`}
+            onClick={() => save(null)}
+          />
+        )
+      }
+      control={
+        query.data !== null ? (
+          <Combobox
+            multiple
+            items={fields}
+            value={fields.filter((field) => chosen.value.includes(field.id))}
+            itemToStringLabel={(field) => field.name}
+            isItemEqualToValue={(a, b) => a.id === b.id}
+            onValueChange={(next) => {
+              const ids = next.map((field) => field.id);
+              const kept = chosen.value.filter((id) => ids.includes(id));
+              save([...kept, ...ids.filter((id) => !kept.includes(id))]);
+            }}
+          >
+            <ComboboxTrigger
+              ref={anchor}
+              render={<Button type="button" size="sm" variant="outline" />}
+              aria-label={gt`${{ tracker: tracker.displayName }} fields to show`}
+              className="w-full justify-between @min-[32rem]/settings-row:w-56"
+            >
+              <span className="truncate">{names.length === 0 ? gt`None` : names.join(", ")}</span>
+              <ChevronDownIcon aria-hidden className="size-3.5" />
+            </ComboboxTrigger>
+            <ComboboxPopup anchor={anchor} align="end" className="w-72">
+              <ComboboxSearchInput placeholder={gt`Search fields`} />
+              <ComboboxEmpty>
+                <T>No field matches.</T>
+              </ComboboxEmpty>
+              <ComboboxList>
+                {(field: IssueField) => {
+                  const checked = chosen.value.includes(field.id);
+                  return (
+                    <ComboboxItem
+                      key={field.id}
+                      value={field}
+                      selectedFill={false}
+                      disabled={!checked && names.length >= ISSUE_FIELDS_MAX}
+                    >
+                      <CheckboxMark checked={checked} />
+                      <span className="truncate">{field.name}</span>
+                    </ComboboxItem>
+                  );
+                }}
+              </ComboboxList>
+            </ComboboxPopup>
+          </Combobox>
+        ) : query.error !== null ? (
+          <Button type="button" size="xs" variant="outline" onClick={query.refresh}>
+            <T>Retry</T>
+          </Button>
+        ) : (
+          <Skeleton className="h-8 w-full @min-[32rem]/settings-row:w-56" />
+        )
+      }
+    >
+      {query.data === null && query.error !== null ? (
+        <p role="alert" className="pb-2 text-xs text-destructive">
+          {query.error}
+        </p>
+      ) : null}
+    </SettingsRow>
+  );
 }
 
 /** The shape agents give this project's issues. */
@@ -586,7 +679,7 @@ function VisibleColumnsRow({
   return (
     <SettingsRow
       title={gt`Kanban columns`}
-      description={gt`Choose the columns you use. The others stay folded on the board, with their issue count.`}
+      description={gt`Choose the columns you use. The others are listed to the right of the board, with their issue count.`}
       control={
         <Select
           multiple

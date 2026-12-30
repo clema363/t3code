@@ -37,6 +37,7 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ExternalLinkIcon,
+  ListIcon,
   MessagesSquareIcon,
   TagIcon,
   UserPlusIcon,
@@ -90,6 +91,8 @@ import {
 } from "../pullRequest/pullRequestPresentation";
 import { IssueCommentComposer } from "./IssueCommentComposer";
 import { IssueDetailGhost } from "./IssueDetailGhost";
+import { IssueFieldEditor } from "./IssueFieldEditor";
+import { IssueFieldText } from "./IssueFieldValues";
 import { IssueThreadLinks } from "./IssueThreadLinks";
 import { WorkflowRunsAbout } from "../workflows/WorkflowRunsAbout";
 import { ReactionBar } from "../pullRequest/PullRequestReactions";
@@ -846,6 +849,7 @@ export function IssueDetailPanel({
               {canEdit ? (
                 <PullRequestEditButton
                   ref={editTitleButtonRef}
+                  className="opacity-100"
                   aria-label={gt`Edit title`}
                   onClick={() => {
                     setTitleDraft(detail.title);
@@ -889,6 +893,7 @@ export function IssueDetailPanel({
             canEdit && editing !== "body" ? (
               <PullRequestEditButton
                 ref={editDescriptionButtonRef}
+                className="opacity-100"
                 aria-label={gt`Edit description`}
                 onClick={() => setEditing("body")}
               />
@@ -987,6 +992,24 @@ export function IssueDetailPanel({
               ) : null}
             </span>
           </PullRequestMetaRow>
+          {detail.fields?.map((field) => (
+            <PullRequestMetaRow
+              key={field.id}
+              icon={<ListIcon className="size-3.5 shrink-0" />}
+              label={field.name}
+            >
+              {canEdit ? (
+                <IssueFieldEditor
+                  environmentId={environmentId}
+                  reference={reference}
+                  field={field}
+                  state={detail.state}
+                />
+              ) : (
+                <IssueFieldText field={field} state={detail.state} />
+              )}
+            </PullRequestMetaRow>
+          ))}
         </div>
 
         {detail.linkedPullRequests.length > 0 ? (

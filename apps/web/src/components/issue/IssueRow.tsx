@@ -17,6 +17,7 @@ import {
   PullRequestLabelChip,
   PullRequestActorAvatar,
 } from "../pullRequest/pullRequestPresentation";
+import { IssueFieldChips } from "./IssueFieldValues";
 import { IssueStateGlyph, issueTrackerPresentation } from "./issuePresentation";
 
 export type IssueRowTarget = Pick<
@@ -116,7 +117,7 @@ function IssueRowImpl({
                   {environmentLabel}
                 </span>
               ) : null}
-              {entry.labels.length > 0 ? (
+              {entry.labels.length > 0 || entry.fields?.some((field) => field.value !== null) ? (
                 <span className="hidden min-w-0 items-center gap-1 @xl/issue-row-meta:flex">
                   {entry.labels.slice(0, 3).map((label, index) => (
                     <PullRequestLabelChip key={label.name} label={label}>
@@ -125,6 +126,7 @@ function IssueRowImpl({
                       ) : null}
                     </PullRequestLabelChip>
                   ))}
+                  <IssueFieldChips fields={entry.fields} state={entry.state} />
                 </span>
               ) : null}
             </>
