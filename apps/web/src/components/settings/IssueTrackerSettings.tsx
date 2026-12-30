@@ -33,16 +33,23 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { JiraIcon, LinearIcon } from "../Icons";
 import type { SidebarProjectGroupMember } from "../../sidebarProjectGrouping";
 import { cn } from "~/lib/utils";
-import { ISSUE_BOARD_COLUMN_LABELS, issueBoardColumn } from "../issue/issueBoard.logic";
+import { projectIconSwatchClassName } from "../../projectIconColors";
+import {
+  DEFAULT_ISSUE_BOARD_COLUMN_COLORS,
+  ISSUE_BOARD_COLUMN_LABELS,
+  issueBoardColumn,
+} from "../issue/issueBoard.logic";
 
 import { Badge } from "../ui/badge";
 import { CheckboxMark } from "../ui/checkbox";
 import { Button, InlineButton } from "../ui/button";
 import { Collapsible, CollapsibleContent } from "../ui/collapsible";
 import { Input } from "../ui/input";
+import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Textarea } from "../ui/textarea";
 import { Skeleton } from "../ui/skeleton";
+import { ColorSwatches } from "./ColorSwatches";
 import { SecretInput } from "./SecretInput";
 import { SettingResetButton, SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
@@ -483,7 +490,11 @@ function ProjectBindings({
 
 /** One project's own value of an issue setting; `null` goes back to the environment's. */
 function useProjectIssueSetting<
-  Key extends "issueBoardColumns" | "issueBoardHiddenColumns" | "issueTemplate",
+  Key extends
+    | "issueBoardColumns"
+    | "issueBoardHiddenColumns"
+    | "issueBoardColumnColors"
+    | "issueTemplate",
 >(environmentId: EnvironmentId, projectId: ProjectId, key: Key) {
   const settings = useServerConfigs().get(environmentId)?.settings;
   const update = useUpdateEnvironmentSettings(environmentId);
@@ -611,6 +622,61 @@ function VisibleColumnsRow({
   );
 }
 
+function ColumnColorsRow({
+  environmentId,
+  projectId,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const picked = useProjectIssueSetting(environmentId, projectId, "issueBoardColumnColors");
+  if (picked === null) return null;
+  const colors = { ...DEFAULT_ISSUE_BOARD_COLUMN_COLORS, ...picked.value };
+  return (
+    <SettingsRow
+      title={gt`Column colors`}
+      description={gt`Click a column to change its color on the Kanban.`}
+      resetAction={
+        picked.value === picked.inherited ? null : (
+          <SettingResetButton
+            ariaLabel={gt`Reset the column colors to default`}
+            onClick={() => picked.save(null)}
+          />
+        )
+      }
+    >
+      <div className="mt-3 flex flex-wrap gap-2 pb-3.5">
+        {IssueBoardColumn.literals.map((column) => {
+          const label = m(ISSUE_BOARD_COLUMN_LABELS[column]);
+          return (
+            <Popover key={column}>
+              <PopoverTrigger render={<Button type="button" size="xs" variant="outline" />}>
+                <span
+                  aria-hidden
+                  className={cn(
+                    "size-2.5 rounded-full",
+                    projectIconSwatchClassName(colors[column]),
+                  )}
+                />
+                {label}
+              </PopoverTrigger>
+              <PopoverPopup align="start" width="sm" padding="compact">
+                <ColorSwatches
+                  label={gt`Color of ${{ column: label }}`}
+                  value={colors[column]}
+                  onValueChange={(color) => picked.save({ ...picked.value, [column]: color })}
+                />
+              </PopoverPopup>
+            </Popover>
+          );
+        })}
+      </div>
+    </SettingsRow>
+  );
+}
+
 /** One project's trackers, board and issue template, on that project's own settings page. */
 export function ProjectIssueSettings({
   members,
@@ -637,6 +703,7 @@ export function ProjectIssueSettings({
           ) : null}
           <ProjectTrackerRows environmentId={member.environmentId} projectId={member.id} />
           <VisibleColumnsRow environmentId={member.environmentId} projectId={member.id} />
+          <ColumnColorsRow environmentId={member.environmentId} projectId={member.id} />
           <IssueTemplateRow environmentId={member.environmentId} projectId={member.id} />
         </Fragment>
       ))}

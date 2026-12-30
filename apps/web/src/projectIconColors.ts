@@ -7,6 +7,7 @@ export const PROJECT_ICON_COLORS: ReadonlyArray<{
   readonly className: string;
   readonly swatchClassName: string;
   readonly tintClassName: string;
+  readonly surfaceClassName: string;
 }> = [
   {
     value: "gray",
@@ -14,6 +15,7 @@ export const PROJECT_ICON_COLORS: ReadonlyArray<{
     className: "text-gray-600 dark:text-gray-400",
     swatchClassName: "bg-gray-500",
     tintClassName: "before:bg-gray-500/8 dark:before:bg-gray-400/10",
+    surfaceClassName: "bg-muted",
   },
   {
     value: "red",
@@ -21,6 +23,7 @@ export const PROJECT_ICON_COLORS: ReadonlyArray<{
     className: "text-red-600 dark:text-red-400",
     swatchClassName: "bg-red-500",
     tintClassName: "before:bg-red-500/8 dark:before:bg-red-400/10",
+    surfaceClassName: "bg-red-500/6",
   },
   {
     value: "orange",
@@ -28,6 +31,7 @@ export const PROJECT_ICON_COLORS: ReadonlyArray<{
     className: "text-orange-600 dark:text-orange-400",
     swatchClassName: "bg-orange-500",
     tintClassName: "before:bg-orange-500/8 dark:before:bg-orange-400/10",
+    surfaceClassName: "bg-orange-500/6",
   },
   {
     value: "amber",
@@ -35,6 +39,7 @@ export const PROJECT_ICON_COLORS: ReadonlyArray<{
     className: "text-amber-600 dark:text-amber-400",
     swatchClassName: "bg-amber-500",
     tintClassName: "before:bg-amber-500/8 dark:before:bg-amber-400/10",
+    surfaceClassName: "bg-amber-500/6",
   },
   {
     value: "yellow",
@@ -42,6 +47,7 @@ export const PROJECT_ICON_COLORS: ReadonlyArray<{
     className: "text-yellow-600 dark:text-yellow-400",
     swatchClassName: "bg-yellow-500",
     tintClassName: "before:bg-yellow-500/8 dark:before:bg-yellow-400/10",
+    surfaceClassName: "bg-yellow-500/6",
   },
   {
     value: "lime",
@@ -49,6 +55,7 @@ export const PROJECT_ICON_COLORS: ReadonlyArray<{
     className: "text-lime-600 dark:text-lime-400",
     swatchClassName: "bg-lime-500",
     tintClassName: "before:bg-lime-500/8 dark:before:bg-lime-400/10",
+    surfaceClassName: "bg-lime-500/6",
   },
   {
     value: "green",
@@ -56,6 +63,7 @@ export const PROJECT_ICON_COLORS: ReadonlyArray<{
     className: "text-green-600 dark:text-green-400",
     swatchClassName: "bg-green-500",
     tintClassName: "before:bg-green-500/8 dark:before:bg-green-400/10",
+    surfaceClassName: "bg-green-500/6",
   },
   {
     value: "emerald",
@@ -63,6 +71,7 @@ export const PROJECT_ICON_COLORS: ReadonlyArray<{
     className: "text-emerald-600 dark:text-emerald-400",
     swatchClassName: "bg-emerald-500",
     tintClassName: "before:bg-emerald-500/8 dark:before:bg-emerald-400/10",
+    surfaceClassName: "bg-emerald-500/6",
   },
   {
     value: "teal",
@@ -70,6 +79,7 @@ export const PROJECT_ICON_COLORS: ReadonlyArray<{
     className: "text-teal-600 dark:text-teal-400",
     swatchClassName: "bg-teal-500",
     tintClassName: "before:bg-teal-500/8 dark:before:bg-teal-400/10",
+    surfaceClassName: "bg-teal-500/6",
   },
   {
     value: "cyan",
@@ -77,6 +87,7 @@ export const PROJECT_ICON_COLORS: ReadonlyArray<{
     className: "text-cyan-600 dark:text-cyan-400",
     swatchClassName: "bg-cyan-500",
     tintClassName: "before:bg-cyan-500/8 dark:before:bg-cyan-400/10",
+    surfaceClassName: "bg-cyan-500/6",
   },
   {
     value: "sky",
@@ -84,6 +95,7 @@ export const PROJECT_ICON_COLORS: ReadonlyArray<{
     className: "text-sky-600 dark:text-sky-400",
     swatchClassName: "bg-sky-500",
     tintClassName: "before:bg-sky-500/8 dark:before:bg-sky-400/10",
+    surfaceClassName: "bg-sky-500/6",
   },
   {
     value: "blue",
@@ -91,6 +103,7 @@ export const PROJECT_ICON_COLORS: ReadonlyArray<{
     className: "text-blue-600 dark:text-blue-400",
     swatchClassName: "bg-blue-500",
     tintClassName: "before:bg-blue-500/8 dark:before:bg-blue-400/10",
+    surfaceClassName: "bg-blue-500/6",
   },
   {
     value: "indigo",
@@ -98,6 +111,7 @@ export const PROJECT_ICON_COLORS: ReadonlyArray<{
     className: "text-indigo-600 dark:text-indigo-400",
     swatchClassName: "bg-indigo-500",
     tintClassName: "before:bg-indigo-500/8 dark:before:bg-indigo-400/10",
+    surfaceClassName: "bg-indigo-500/6",
   },
   {
     value: "violet",
@@ -105,6 +119,7 @@ export const PROJECT_ICON_COLORS: ReadonlyArray<{
     className: "text-violet-600 dark:text-violet-400",
     swatchClassName: "bg-violet-500",
     tintClassName: "before:bg-violet-500/8 dark:before:bg-violet-400/10",
+    surfaceClassName: "bg-violet-500/6",
   },
   {
     value: "purple",
@@ -112,6 +127,7 @@ export const PROJECT_ICON_COLORS: ReadonlyArray<{
     className: "text-purple-600 dark:text-purple-400",
     swatchClassName: "bg-purple-500",
     tintClassName: "before:bg-purple-500/8 dark:before:bg-purple-400/10",
+    surfaceClassName: "bg-purple-500/6",
   },
   {
     value: "fuchsia",
@@ -119,6 +135,7 @@ export const PROJECT_ICON_COLORS: ReadonlyArray<{
     className: "text-fuchsia-600 dark:text-fuchsia-400",
     swatchClassName: "bg-fuchsia-500",
     tintClassName: "before:bg-fuchsia-500/8 dark:before:bg-fuchsia-400/10",
+    surfaceClassName: "bg-fuchsia-500/6",
   },
   {
     value: "pink",
@@ -126,6 +143,7 @@ export const PROJECT_ICON_COLORS: ReadonlyArray<{
     className: "text-pink-600 dark:text-pink-400",
     swatchClassName: "bg-pink-500",
     tintClassName: "before:bg-pink-500/8 dark:before:bg-pink-400/10",
+    surfaceClassName: "bg-pink-500/6",
   },
   {
     value: "rose",
@@ -133,6 +151,7 @@ export const PROJECT_ICON_COLORS: ReadonlyArray<{
     className: "text-rose-600 dark:text-rose-400",
     swatchClassName: "bg-rose-500",
     tintClassName: "before:bg-rose-500/8 dark:before:bg-rose-400/10",
+    surfaceClassName: "bg-rose-500/6",
   },
 ];
 
@@ -150,6 +169,22 @@ const PROJECT_ICON_TINT_CLASSES = Object.fromEntries(
 
 export function projectIconTintClassName(color: ProjectIconColor): string {
   return PROJECT_ICON_TINT_CLASSES[color];
+}
+
+const PROJECT_ICON_SURFACE_CLASSES = Object.fromEntries(
+  PROJECT_ICON_COLORS.map(({ value, surfaceClassName }) => [value, surfaceClassName]),
+) as Record<ProjectIconColor, string>;
+
+export function projectIconSurfaceClassName(color: ProjectIconColor): string {
+  return PROJECT_ICON_SURFACE_CLASSES[color];
+}
+
+const PROJECT_ICON_SWATCH_CLASSES = Object.fromEntries(
+  PROJECT_ICON_COLORS.map(({ value, swatchClassName }) => [value, swatchClassName]),
+) as Record<ProjectIconColor, string>;
+
+export function projectIconSwatchClassName(color: ProjectIconColor): string {
+  return PROJECT_ICON_SWATCH_CLASSES[color];
 }
 
 /** The color behind a group, or undefined for no icon or an emoji, which have no color. */

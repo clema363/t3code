@@ -11,9 +11,8 @@ import {
   PROJECT_EMOJI_CATEGORIES,
   PROJECT_EMOJIS,
   PROJECT_ICON_CATEGORIES,
-  PROJECT_ICON_COLORS,
-  projectIconColorClassName,
 } from "../../projectIconOptions";
+import { projectIconColorClassName } from "../../projectIconColors";
 import { cn } from "~/lib/utils";
 import { lucideIconByName } from "../../lib/lucideIconByName";
 import { ProjectIconGlyph } from "../ProjectFavicon";
@@ -31,6 +30,7 @@ import { Input } from "../ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
 import { ScrollArea } from "../ui/scroll-area";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
+import { ColorSwatches } from "./ColorSwatches";
 
 const DEFAULT_ICON = "folder-code";
 const OPTION_CLASS_NAME =
@@ -313,7 +313,6 @@ export function ProjectIconPicker({
   readonly onEnter?: () => void;
 }) {
   const gt = useGT();
-  const m = useMessages();
   // Emptying the custom emoji box falls back to the grid pick. It lives here, not in
   // EmojiPane, because the pane remounts on every tab switch.
   const [pickedEmoji, setPickedEmoji] = useState(() =>
@@ -365,27 +364,11 @@ export function ProjectIconPicker({
           <PickerSectionLabel>
             <T>Color</T>
           </PickerSectionLabel>
-          <div className="flex flex-wrap" role="group" aria-label={gt`Icon color`}>
-            {PROJECT_ICON_COLORS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                aria-label={m(option.label)}
-                aria-pressed={draft.color === option.value}
-                className="flex size-6 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                onClick={() => onDraftChange({ ...draft, color: option.value })}
-              >
-                <span
-                  className={cn(
-                    "size-3.5 rounded-full",
-                    option.swatchClassName,
-                    draft.color === option.value &&
-                      "ring-2 ring-foreground/80 ring-offset-2 ring-offset-popover",
-                  )}
-                />
-              </button>
-            ))}
-          </div>
+          <ColorSwatches
+            label={gt`Icon color`}
+            value={draft.color}
+            onValueChange={(color) => onDraftChange({ ...draft, color })}
+          />
         </div>
       ) : null}
 

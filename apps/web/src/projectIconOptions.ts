@@ -4,7 +4,6 @@ import { countProjectMonogramGraphemes } from "@t3tools/shared/projectMonogram";
 import * as Schema from "effect/Schema";
 import { msg, type Msg } from "gt-react";
 import { lucideIconNames } from "./lib/lucideIconByName";
-export { PROJECT_ICON_COLORS, projectIconColorClassName } from "./projectIconColors";
 
 const isProjectMonogramText = Schema.is(ProjectMonogramText);
 

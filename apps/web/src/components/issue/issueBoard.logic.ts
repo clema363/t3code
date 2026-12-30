@@ -6,6 +6,7 @@ import {
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { IssueBoardColumn, type IssueListEntry, type IssueState } from "@t3tools/contracts/issue";
+import type { ProjectIconColor } from "@t3tools/contracts/project";
 import type { IssueBoardColumns } from "@t3tools/contracts/settings";
 import { msg, type Msg } from "gt-react";
 
@@ -18,6 +19,18 @@ export const ISSUE_BOARD_COLUMN_LABELS = {
   done: msg({ context: "issue board column" })`Done`,
   canceled: msg({ context: "issue board column" })`Canceled`,
 } as const satisfies Record<IssueBoardColumn, string | Msg>;
+
+export const DEFAULT_ISSUE_BOARD_COLUMN_COLORS: Readonly<
+  Record<IssueBoardColumn, ProjectIconColor>
+> = {
+  backlog: "gray",
+  spec: "blue",
+  todo: "gray",
+  "in-progress": "amber",
+  review: "emerald",
+  done: "violet",
+  canceled: "gray",
+};
 
 /** Workflow names in English and French, as `normalized` spells them. */
 const COLUMN_BY_STATE_NAME = new Map<string, IssueBoardColumn>([

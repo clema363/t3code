@@ -13,6 +13,7 @@ import {
 import type { EnvironmentIssueEntry } from "@t3tools/client-runtime/issue-list";
 import { executeAtomQuery, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { IssueBoardColumn } from "@t3tools/contracts/issue";
+import type { ProjectIconColor } from "@t3tools/contracts/project";
 import { useGT, useMessages } from "gt-react";
 import {
   CircleCheckIcon,
@@ -32,7 +33,7 @@ import { issueEnvironment, refreshIssueLists } from "~/state/issues";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { textDirection } from "~/textDirection";
 
-import { PULL_REQUEST_STATE_PRESENTATION } from "../pullRequest/pullRequestIcons";
+import { projectIconColorClassName, projectIconSurfaceClassName } from "../../projectIconColors";
 import { readableFailure } from "../pullRequest/pullRequestDetail.logic";
 import {
   PullRequestActorAvatar,
@@ -41,6 +42,7 @@ import {
 import { ScrollArea } from "../ui/scroll-area";
 import { toastManager } from "../ui/toast";
 import {
+  DEFAULT_ISSUE_BOARD_COLUMN_COLORS,
   ISSUE_BOARD_COLUMN_LABELS,
   issueBoardCards,
   issueBoardTargetState,
@@ -48,18 +50,14 @@ import {
 } from "./issueBoard.logic";
 import type { IssueRowTarget } from "./IssueRow";
 
-const COLUMN_LOOKS = {
-  backlog: { Icon: CircleDashedIcon, tone: "text-muted-foreground", surface: "bg-muted" },
-  spec: { Icon: CircleEllipsisIcon, tone: "text-info", surface: "bg-info/6" },
-  todo: { Icon: CircleIcon, tone: "text-muted-foreground", surface: "bg-muted" },
-  "in-progress": { Icon: ContrastIcon, tone: "text-warning", surface: "bg-warning/6" },
-  review: { Icon: CircleDotIcon, tone: "text-success", surface: "bg-success/6" },
-  done: {
-    Icon: CircleCheckIcon,
-    tone: PULL_REQUEST_STATE_PRESENTATION.merged.toneClassName,
-    surface: "bg-violet-500/6",
-  },
-  canceled: { Icon: CircleSlashIcon, tone: "text-muted-foreground", surface: "bg-muted" },
+const COLUMN_ICONS = {
+  backlog: CircleDashedIcon,
+  spec: CircleEllipsisIcon,
+  todo: CircleIcon,
+  "in-progress": ContrastIcon,
+  review: CircleDotIcon,
+  done: CircleCheckIcon,
+  canceled: CircleSlashIcon,
 } as const satisfies Record<IssueBoardColumn, unknown>;
 
 /** Several statuses can share a column; a card names its own when most of the column has another. */
@@ -93,7 +91,9 @@ export function IssueBoard({
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 6 } }),
   );
   const configs = useServerConfigs();
-  const settingFor = <Key extends "issueBoardColumns" | "issueBoardHiddenColumns">(
+  const settingFor = <
+    Key extends "issueBoardColumns" | "issueBoardHiddenColumns" | "issueBoardColumnColors",
+  >(
     { environmentId, projectId }: EnvironmentIssueEntry,
     key: Key,
   ) => {
@@ -104,6 +104,10 @@ export function IssueBoard({
   const cards = issueBoardCards(rows, moves, chosenFor);
   const [first] = rows;
   const hidden = (first && settingFor(first, "issueBoardHiddenColumns")) ?? [];
+  const colors = {
+    ...DEFAULT_ISSUE_BOARD_COLUMN_COLORS,
+    ...(first && settingFor(first, "issueBoardColumnColors")),
+  };
   const [toggled, setToggled] = useState<ReadonlyMap<IssueBoardColumn, boolean>>(new Map());
   const isOpen = (column: IssueBoardColumn) =>
     toggled.get(column) ?? (cards[column].length > 0 && !hidden.includes(column));
@@ -177,6 +181,7 @@ export function IssueBoard({
               <BoardColumn
                 key={column}
                 column={column}
+                color={colors[column]}
                 label={m(ISSUE_BOARD_COLUMN_LABELS[column])}
                 count={countOf(column)}
                 open={open}
@@ -212,6 +217,7 @@ export function IssueBoard({
 
 function BoardColumn({
   column,
+  color,
   label,
   count,
   open,
@@ -219,6 +225,7 @@ function BoardColumn({
   children,
 }: {
   column: IssueBoardColumn;
+  color: ProjectIconColor;
   label: string;
   count: string;
   open: boolean;
@@ -226,7 +233,7 @@ function BoardColumn({
   children: React.ReactNode;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: column });
-  const surface = isOver ? "bg-accent" : COLUMN_LOOKS[column].surface;
+  const surface = isOver ? "bg-accent" : projectIconSurfaceClassName(color);
   if (!open) {
     return (
       <section ref={setNodeRef} aria-label={label} className="flex w-9 shrink-0">
@@ -239,7 +246,7 @@ function BoardColumn({
             surface,
           )}
         >
-          <ColumnGlyph column={column} />
+          <ColumnGlyph column={column} color={color} />
           <span className="tabular-nums">{count}</span>
           <span className="font-medium whitespace-nowrap [writing-mode:vertical-rl]">{label}</span>
         </button>
@@ -259,7 +266,7 @@ function BoardColumn({
           onClick={onToggle}
           className="flex w-full items-center gap-2 px-3 py-2 text-start"
         >
-          <ColumnGlyph column={column} />
+          <ColumnGlyph column={column} color={color} />
           <span className="truncate">{label}</span>
           <span className="font-normal text-muted-foreground tabular-nums">{count}</span>
         </button>
@@ -277,9 +284,9 @@ function BoardColumn({
   );
 }
 
-function ColumnGlyph({ column }: { column: IssueBoardColumn }) {
-  const { Icon, tone } = COLUMN_LOOKS[column];
-  return <Icon aria-hidden className={cn("size-3.5 shrink-0", tone)} />;
+function ColumnGlyph({ column, color }: { column: IssueBoardColumn; color: ProjectIconColor }) {
+  const Icon = COLUMN_ICONS[column];
+  return <Icon aria-hidden className={cn("size-3.5 shrink-0", projectIconColorClassName(color))} />;
 }
 
 function BoardCard({

@@ -45,7 +45,7 @@ import {
   ProviderOptionSelections,
 } from "./model.ts";
 import { ModelSelection } from "./modelSelection.ts";
-import { ProjectScript, type ProjectMutation } from "./project.ts";
+import { ProjectIconColor, ProjectScript, type ProjectMutation } from "./project.ts";
 import { DEFAULT_RUNTIME_MODE, RuntimeMode } from "./providerPolicy.ts";
 import { WorkspaceRole } from "./workspaceRole.ts";
 import { IssueBoardColumn } from "./issue.ts";
@@ -1349,6 +1349,7 @@ export const PROJECT_SCOPED_SERVER_SETTING_KEYS = [
   "speechProjectCustomWords",
   "issueBoardColumns",
   "issueBoardHiddenColumns",
+  "issueBoardColumnColors",
   "issueTemplate",
   "mcpServers",
   "disabledSkills",
@@ -1362,6 +1363,13 @@ export type IssueBoardColumns = typeof IssueBoardColumns.Type;
 /** Board columns folded away for a project; their issues stay counted beside the board. */
 export const IssueBoardHiddenColumns = Schema.Array(IssueBoardColumn);
 export type IssueBoardHiddenColumns = typeof IssueBoardHiddenColumns.Type;
+
+/** Colors picked for board columns. A column left out keeps its default color. */
+export const IssueBoardColumnColors = Schema.Record(
+  IssueBoardColumn,
+  Schema.optionalKey(ProjectIconColor),
+);
+export type IssueBoardColumnColors = typeof IssueBoardColumnColors.Type;
 
 /** In French, the language this fork's team writes its issues in. Agents translate the headings when asked to. */
 export const DEFAULT_ISSUE_TEMPLATE = `## Contexte
@@ -1419,6 +1427,7 @@ export const ProjectSettingsOverrides = Schema.Struct({
   speechProjectCustomWords: Schema.optionalKey(SpeechCustomWords),
   issueBoardColumns: Schema.optionalKey(IssueBoardColumns),
   issueBoardHiddenColumns: Schema.optionalKey(IssueBoardHiddenColumns),
+  issueBoardColumnColors: Schema.optionalKey(IssueBoardColumnColors),
   issueTemplate: Schema.optionalKey(TrimmedString),
   providerInstances: Schema.optionalKey(
     Schema.Record(ProviderInstanceId, ProjectProviderInstanceOverride),
@@ -1670,6 +1679,9 @@ export const ServerSettings = Schema.Struct({
   issueBoardColumns: IssueBoardColumns.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   issueBoardHiddenColumns: IssueBoardHiddenColumns.pipe(
     Schema.withDecodingDefault(Effect.succeed([])),
+  ),
+  issueBoardColumnColors: IssueBoardColumnColors.pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
   ),
   issueTemplate: TrimmedString.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_ISSUE_TEMPLATE)),
@@ -2475,6 +2487,7 @@ export const ServerSettingsPatch = Schema.Struct({
   workspaceRole: Schema.optionalKey(Schema.NullOr(WorkspaceRole)),
   issueBoardColumns: Schema.optionalKey(IssueBoardColumns),
   issueBoardHiddenColumns: Schema.optionalKey(IssueBoardHiddenColumns),
+  issueBoardColumnColors: Schema.optionalKey(IssueBoardColumnColors),
   issueTemplate: Schema.optionalKey(TrimmedString),
   fallbackModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   /** Replaces each project's override set; null removes it. Omitted providerInstances retains its stored value. */
