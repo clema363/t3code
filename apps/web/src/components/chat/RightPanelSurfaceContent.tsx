@@ -38,6 +38,7 @@ import { isOfficeDocumentSurface, keptDocumentSurfaceIds } from "./rightPanelKep
 import {
   IssueDetailPanel,
   loadPullRequestDetailPanel,
+  ProjectIssuesPanel,
   ThreadPullRequestsPanel,
 } from "./rightPanelSurfacePreload";
 
@@ -102,6 +103,7 @@ interface RightPanelSurfaceContentProps {
   readonly terminal: RightPanelTerminalProps;
   readonly pullRequest: RightPanelPullRequestProps;
   readonly issuesSupported: boolean;
+  readonly issueProjectId: ProjectId | null;
   readonly files: RightPanelFileProps;
   readonly sideChatParentPanel: SideChatParentPanel;
   readonly onBackToSubagents?: (() => void) | undefined;
@@ -398,6 +400,27 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
                 ...(host ? { host } : {}),
               });
             }}
+          />
+        </Suspense>
+      );
+    case "issues":
+      return props.issueProjectId === null ? (
+        <PullRequestsUnavailableState
+          icon={<IssueGlyph.issue />}
+          title={gt`Issues unavailable`}
+          error={
+            props.issuesSupported
+              ? gt`Issues are only available when a project is open.`
+              : gt`Update this environment's T3 Code server to browse issues.`
+          }
+        />
+      ) : (
+        <Suspense fallback={null}>
+          <ProjectIssuesPanel
+            key={`${props.environmentId}:${props.issueProjectId}`}
+            environmentId={props.environmentId}
+            projectId={props.issueProjectId}
+            threadRef={threadRef}
           />
         </Suspense>
       );

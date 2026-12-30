@@ -2389,6 +2389,8 @@ export default function ChatView(props: ChatViewProps) {
     ),
   );
   const supportsThreadPullRequests = serverConfig !== null;
+  const supportsIssues = serverConfig?.environment.capabilities.issues === true;
+  const issueProjectId = supportsIssues ? (activeProject?.id ?? null) : null;
   const visiblePullRequests = visibleThreadPullRequests(
     (activeThreadShell ?? activeThread)?.pullRequests ?? [],
   );
@@ -2908,6 +2910,7 @@ export default function ChatView(props: ChatViewProps) {
     addFilesSurfaceStable,
     addPullRequestSurfaceStable,
     addPullRequestsSurfaceStable,
+    addIssuesSurfaceStable,
     addSubagentsSurfaceStable,
     closePreviewPanelStable,
     copyRightPanelFilePathStable,
@@ -4133,7 +4136,8 @@ export default function ChatView(props: ChatViewProps) {
             ? addPullRequestsSurfaceStable
             : undefined,
       }}
-      issuesSupported={serverConfig?.environment.capabilities.issues === true}
+      issuesSupported={supportsIssues}
+      issueProjectId={issueProjectId}
       files={{
         projectId: activeProject?.id,
         projectName: activeProject?.title ?? null,
@@ -4659,11 +4663,7 @@ export default function ChatView(props: ChatViewProps) {
                                 getShortcutContext={getShortcutContextStable}
                                 terminalOpen={Boolean(terminalUiState.terminalOpen)}
                                 gitCwd={gitCwd}
-                                issueProjectId={
-                                  serverConfig?.environment.capabilities.issues === true
-                                    ? (activeProject?.id ?? null)
-                                    : null
-                                }
+                                issueProjectId={issueProjectId}
                                 pullRequestProjectId={
                                   supportsPullRequests ? (activeProject?.id ?? null) : null
                                 }
@@ -5014,6 +5014,7 @@ export default function ChatView(props: ChatViewProps) {
           onAddFiles={addFilesSurfaceStable}
           onAddPullRequest={addPullRequestSurfaceStable}
           onAddPullRequests={addPullRequestsSurfaceStable}
+          onAddIssues={supportsIssues ? addIssuesSurfaceStable : undefined}
           onAddDevice={addDeviceSurfaceStable}
           onAddSubagents={isServerThread ? addSubagentsSurfaceStable : undefined}
           onAddSideChat={sideChatsOffered ? openSideChatStable : undefined}
@@ -5023,6 +5024,7 @@ export default function ChatView(props: ChatViewProps) {
           filesAvailable={activeProject !== null}
           pullRequestAvailable={pullRequestSurfaceAvailable}
           pullRequestsAvailable={linkedItemsSurfaceAvailable}
+          issuesAvailable={issueProjectId !== null}
           deviceAvailable={activeThreadRef !== null}
           subagentsAvailable={subagentsSurfaceAvailable}
           subagentsStatus={subagentsTabStatus}

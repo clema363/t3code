@@ -94,6 +94,7 @@ Open **Issues** from the sidebar utility row or **Open issues** in the command p
 - **Board columns per project**: Each Jira status goes to a column by its name. To change that, open the tracker in **Settings → Source control & issues** and click **Configure** under a project that is bound to Jira. The statuses are read from that Jira project, and the choice applies to this project only.
 - **Write issues with an agent**: Start a thread on the project and say what you need, or click **Refine** on an issue. The agent reads the code, asks what is unclear, and shows a draft that follows the project's issue template. It creates or updates the issue once you agree. Product Owners and Business Analysts also approve the exact text before each change to an issue.
 - **Issue template**: Open the tracker in **Settings → Source control & issues** and click **Configure** next to **Issue template** under a project that is bound to Jira.
+- **Browse beside a thread**: On web and desktop, open the right panel's **+** menu and pick **Issues** to list the project's open issues. Search there also finds closed ones. Click an issue to open it beside the conversation.
 - **Link to threads**: Name one of the project's issues in a message, such as `SHOP-3`, and it shows in the thread's details panel. You can also click **Link to this thread** on an issue beside a thread (or let agents call `link_issue`) to track it in **Linked items**.
 - Remote issue writes require the `source-control:write` scope.
 
