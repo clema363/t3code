@@ -413,6 +413,15 @@ describe("JiraIssueTracker", () => {
             {
               editmeta: {
                 fields: {
+                  issuetype: {
+                    required: true,
+                    schema: { type: "issuetype" },
+                    operations: [],
+                    allowedValues: [
+                      { id: "100", name: "Task" },
+                      { id: "101", name: "Story" },
+                    ],
+                  },
                   priority: {
                     required: false,
                     schema: { type: "priority" },
@@ -452,6 +461,7 @@ describe("JiraIssueTracker", () => {
       const write = (...fields: ReadonlyArray<{ id: string; values: ReadonlyArray<string> }>) =>
         api.update({ ...target, key: "ENG-7", fields });
       yield* write(
+        { id: "issuetype", values: ["101"] },
         { id: "priority", values: ["high"] },
         { id: "components", values: ["10", "11"] },
         { id: "duedate", values: [] },
@@ -459,6 +469,7 @@ describe("JiraIssueTracker", () => {
       );
       expect(requests.at(-1)?.body).toEqual({
         fields: {
+          issuetype: { id: "101" },
           priority: { id: "2" },
           components: [{ id: "10" }, { id: "11" }],
           duedate: null,

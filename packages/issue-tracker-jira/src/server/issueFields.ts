@@ -146,7 +146,8 @@ export function fieldEditors(
   for (const [id, meta] of Object.entries(metas)) {
     if (LEFT_OUT.has(id) || !isRecord(meta) || !isRecord(meta["schema"])) continue;
     const { operations, allowedValues } = meta;
-    if (Array.isArray(operations) && !operations.includes("set")) continue;
+    // Jira can list no operation for the issue type, yet takes a write of a type it allows.
+    if (id !== "issuetype" && Array.isArray(operations) && !operations.includes("set")) continue;
     const options = (Array.isArray(allowedValues) ? allowedValues : []).flatMap((option) => {
       if (!isRecord(option) || option["disabled"] === true) return [];
       const label = toText(option["name"] ?? option["value"]);
@@ -156,6 +157,7 @@ export function fieldEditors(
     });
     const kind = editorKind(meta["schema"], options);
     if (kind === null) continue;
+    if (id === "issuetype" && options.length < 2) continue;
     const raw = values[id];
     const current = (Array.isArray(raw) ? raw : [raw]).flatMap((value) => {
       const own = isRecord(value) ? value["id"] : value;
